@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     return openDatabase(
       fullPath,
-      version: 2,
+      version: 3,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -63,6 +63,8 @@ class DatabaseHelper {
           const SubjectTag(name: 'Science', colorValue: 0xFF00897B),
           const SubjectTag(name: 'English', colorValue: 0xFFFB8C00),
           const SubjectTag(name: 'Computer Science', colorValue: 0xFF8E24AA),
+          const SubjectTag(name: 'Exam', colorValue: 0xFFE53935),
+          const SubjectTag(name: 'Test', colorValue: 0xFFD81B60),
         ];
         for (final tag in starterTags) {
           await db.insert('subject_tags', tag.toMap());
@@ -76,6 +78,19 @@ class DatabaseHelper {
               value TEXT NOT NULL
             )
           ''');
+        }
+        if (oldVersion < 3) {
+          final newPresetTags = [
+            const SubjectTag(name: 'Exam', colorValue: 0xFFE53935),
+            const SubjectTag(name: 'Test', colorValue: 0xFFD81B60),
+          ];
+          for (final tag in newPresetTags) {
+            await db.insert(
+              'subject_tags',
+              tag.toMap(),
+              conflictAlgorithm: ConflictAlgorithm.ignore,
+            );
+          }
         }
       },
     );
