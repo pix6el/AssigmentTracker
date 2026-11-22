@@ -2,9 +2,6 @@
 
 A clean, distraction-free, **100% offline** Flutter student planner for tracking assignments, exams, tests, and deadlines on Android. All assignments, subject tags, and settings are stored privately on your device in a local SQLite database.
 
-### Download Android APK
-- **[Download Latest Release (APK)](https://github.com/pix6el/AssigmentTracker/releases/latest)** — tap the `.apk` file under **Assets** on your Android phone and install directly (no coding required).
-
 ---
 
 ## Features
