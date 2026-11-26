@@ -12,6 +12,8 @@ class CalendarScreen extends StatefulWidget {
   final ValueChanged<Assignment> onToggleComplete;
   final ValueChanged<Assignment> onEdit;
   final ValueChanged<Assignment> onDelete;
+  final ValueChanged<Assignment>? onSwipeDelete;
+  final void Function(Assignment assignment, int subtaskIndex)? onToggleSubtask;
   final ValueChanged<Assignment> onSyncToCalendar;
   final bool isInAppCalendarOnly;
   final DateTime? focusDate;
@@ -24,6 +26,8 @@ class CalendarScreen extends StatefulWidget {
     required this.onToggleComplete,
     required this.onEdit,
     required this.onDelete,
+    this.onSwipeDelete,
+    this.onToggleSubtask,
     required this.onSyncToCalendar,
     this.isInAppCalendarOnly = false,
     this.focusDate,
@@ -285,6 +289,12 @@ class _CalendarScreenState extends State<CalendarScreen> {
                           widget.onToggleComplete(assignment),
                       onEdit: () => widget.onEdit(assignment),
                       onDelete: () => widget.onDelete(assignment),
+                      onSwipeDelete: widget.onSwipeDelete == null
+                          ? null
+                          : () => widget.onSwipeDelete!(assignment),
+                      onToggleSubtask: widget.onToggleSubtask == null
+                          ? null
+                          : (i) => widget.onToggleSubtask!(assignment, i),
                       onSyncToCalendar: () =>
                           widget.onSyncToCalendar(assignment),
                       isInAppCalendarOnly: widget.isInAppCalendarOnly,

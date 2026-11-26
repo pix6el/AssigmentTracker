@@ -6,6 +6,7 @@ import 'package:assignment_tracker/models/assignment.dart';
 import 'package:assignment_tracker/models/notification_settings.dart';
 import 'package:assignment_tracker/models/subject_tag.dart';
 import 'package:assignment_tracker/models/widget_config.dart';
+import 'package:assignment_tracker/screens/assignments_screen.dart';
 import 'package:assignment_tracker/screens/settings_screen.dart';
 import 'package:assignment_tracker/screens/widget_customizer_screen.dart';
 import 'package:assignment_tracker/services/home_widget_service.dart';
@@ -320,5 +321,121 @@ void main() {
       now: now,
     );
     expect(fourReminders.length, 4);
+  });
+
+  test('Assignment priority and subtasks round-trip and compute progress', () {
+    final now = DateTime.now();
+    final assignment = Assignment(
+      id: 9,
+      title: 'Final Exam Prep',
+      deadline: now.add(const Duration(days: 3)),
+      createdAt: now,
+      priority: AssignmentPriority.high,
+      subtasks: const [
+        SubtaskItem(title: 'Chapter 1 review', isDone: true),
+        SubtaskItem(title: 'Practice test', isDone: false),
+      ],
+    );
+
+    final restored = Assignment.fromMap(assignment.toMap());
+    expect(restored.priority, AssignmentPriority.high);
+    expect(restored.subtasks.length, 2);
+    expect(restored.completedSubtasksCount, 1);
+    expect(restored.subtaskProgress, 0.5);
+  });
+
+  testWidgets('AssignmentsScreen supports search, sort, subtasks, and swipe', (
+    tester,
+  ) async {
+    final now = DateTime.now();
+    var items = [
+      Assignment(
+        id: 1,
+        title: 'Low Priority Reading',
+        deadline: now.add(const Duration(days: 1)),
+        subjectId: 1,
+        createdAt: now,
+        priority: AssignmentPriority.low,
+      ),
+      Assignment(
+        id: 2,
+        title: 'High Priority Exam',
+        deadline: now.add(const Duration(days: 5)),
+        subjectId: 2,
+        createdAt: now,
+        priority: AssignmentPriority.high,
+        subtasks: const [
+          SubtaskItem(title: 'Review formulas', isDone: false),
+        ],
+      ),
+    ];
+    const tags = [
+      SubjectTag(id: 1, name: 'English', colorValue: 0xFFFB8C00),
+      SubjectTag(id: 2, name: 'Exam', colorValue: 0xFFE53935),
+    ];
+
+    int? toggledId;
+    int? deletedId;
+    int? toggledSubtaskIndex;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: StatefulBuilder(
+            builder: (context, setState) => AssignmentsScreen(
+              assignments: items,
+              tags: tags,
+              onToggleComplete: (a) => toggledId = a.id,
+              onEdit: (_) {},
+              onDelete: (_) {},
+              onSwipeDelete: (a) {
+                deletedId = a.id;
+                setState(() => items = items.where((x) => x.id != a.id).toList());
+              },
+              onToggleSubtask: (a, idx) => toggledSubtaskIndex = idx,
+              onSyncToCalendar: (_) {},
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    // Sort by Priority -> High Priority Exam should appear above Low Priority Reading
+    await tester.tap(find.text('Due Date'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Sort by Priority'));
+    await tester.pumpAndSettle();
+    final highY = tester.getTopLeft(find.text('High Priority Exam')).dy;
+    final lowY = tester.getTopLeft(find.text('Low Priority Reading')).dy;
+    expect(highY, lessThan(lowY));
+
+    // Expand subtasks and toggle one
+    await tester.tap(find.text('Subtasks 0/1'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Review formulas'));
+    await tester.pumpAndSettle();
+    expect(toggledSubtaskIndex, 0);
+
+    // Search filters by subtask or title
+    await tester.enterText(find.byType(TextField), 'formulas');
+    await tester.pumpAndSettle();
+    expect(find.text('High Priority Exam'), findsOneWidget);
+    expect(find.text('Low Priority Reading'), findsNothing);
+
+    // Clear search
+    await tester.tap(find.byIcon(Icons.clear));
+    await tester.pumpAndSettle();
+    expect(find.text('Low Priority Reading'), findsOneWidget);
+
+    // Swipe right to complete
+    await tester.drag(find.text('Low Priority Reading'), const Offset(500, 0));
+    await tester.pumpAndSettle();
+    expect(toggledId, 1);
+
+    // Swipe left to delete
+    await tester.drag(find.text('Low Priority Reading'), const Offset(-500, 0));
+    await tester.pumpAndSettle();
+    expect(deletedId, 1);
   });
 }

@@ -1,3 +1,61 @@
+import 'dart:convert';
+
+import 'package:flutter/material.dart';
+
+enum AssignmentPriority {
+  low(0, 'Low', Color(0xFF00897B)),
+  medium(1, 'Medium', Color(0xFFEF6C00)),
+  high(2, 'High', Color(0xFFD32F2F));
+
+  final int dbValue;
+  final String label;
+  final Color color;
+
+  const AssignmentPriority(this.dbValue, this.label, this.color);
+
+  /// Lower rank sorts first (High = 0, Medium = 1, Low = 2).
+  int get sortRank => 2 - dbValue;
+
+  static AssignmentPriority fromDbValue(int? value) {
+    for (final p in AssignmentPriority.values) {
+      if (p.dbValue == value) return p;
+    }
+    return AssignmentPriority.medium;
+  }
+}
+
+class SubtaskItem {
+  final String title;
+  final bool isDone;
+
+  const SubtaskItem({
+    required this.title,
+    this.isDone = false,
+  });
+
+  SubtaskItem copyWith({
+    String? title,
+    bool? isDone,
+  }) {
+    return SubtaskItem(
+      title: title ?? this.title,
+      isDone: isDone ?? this.isDone,
+    );
+  }
+
+  Map<String, dynamic> toJson() => {
+        'title': title,
+        'isDone': isDone,
+      };
+
+  factory SubtaskItem.fromJson(Map<String, dynamic> json) {
+    return SubtaskItem(
+      title: (json['title'] as String?) ?? '',
+      isDone: (json['isDone'] as bool?) ?? false,
+    );
+  }
+}
+
 class Assignment {
   final int? id;
   final String title;
@@ -7,6 +65,8 @@ class Assignment {
   final bool isCompleted;
   final String? calendarEventId;
   final DateTime createdAt;
+  final AssignmentPriority priority;
+  final List<SubtaskItem> subtasks;
 
   const Assignment({
     this.id,
@@ -17,6 +77,8 @@ class Assignment {
     this.isCompleted = false,
     this.calendarEventId,
     required this.createdAt,
+    this.priority = AssignmentPriority.medium,
+    this.subtasks = const [],
   });
 
   bool get isOverdue => !isCompleted && deadline.isBefore(DateTime.now());
@@ -26,6 +88,11 @@ class Assignment {
     final diff = deadline.difference(DateTime.now());
     return diff.inHours <= 48;
   }
+
+  int get completedSubtasksCount => subtasks.where((s) => s.isDone).length;
+
+  double get subtaskProgress =>
+      subtasks.isEmpty ? 0 : completedSubtasksCount / subtasks.length;
 
   Assignment copyWith({
     int? id,
@@ -38,6 +105,8 @@ class Assignment {
     String? calendarEventId,
     bool clearCalendarEventId = false,
     DateTime? createdAt,
+    AssignmentPriority? priority,
+    List<SubtaskItem>? subtasks,
   }) {
     return Assignment(
       id: id ?? this.id,
@@ -50,6 +119,8 @@ class Assignment {
           ? null
           : (calendarEventId ?? this.calendarEventId),
       createdAt: createdAt ?? this.createdAt,
+      priority: priority ?? this.priority,
+      subtasks: subtasks ?? this.subtasks,
     );
   }
 
@@ -63,10 +134,29 @@ class Assignment {
       'is_completed': isCompleted ? 1 : 0,
       'calendar_event_id': calendarEventId,
       'created_at_millis': createdAt.millisecondsSinceEpoch,
+      'priority': priority.dbValue,
+      'subtasks_json': jsonEncode(subtasks.map((s) => s.toJson()).toList()),
     };
   }
 
   factory Assignment.fromMap(Map<String, Object?> map) {
+    List<SubtaskItem> parsedSubtasks = const [];
+    final rawSubtasks = map['subtasks_json'] as String?;
+    if (rawSubtasks != null && rawSubtasks.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(rawSubtasks);
+        if (decoded is List) {
+          parsedSubtasks = decoded
+              .whereType<Map<String, dynamic>>()
+              .map(SubtaskItem.fromJson)
+              .where((s) => s.title.trim().isNotEmpty)
+              .toList();
+        }
+      } catch (_) {
+        parsedSubtasks = const [];
+      }
+    }
+
     return Assignment(
       id: map['id'] as int?,
       title: map['title'] as String,
@@ -80,6 +170,8 @@ class Assignment {
       createdAt: DateTime.fromMillisecondsSinceEpoch(
         map['created_at_millis'] as int,
       ),
+      priority: AssignmentPriority.fromDbValue(map['priority'] as int?),
+      subtasks: parsedSubtasks,
     );
   }
 }

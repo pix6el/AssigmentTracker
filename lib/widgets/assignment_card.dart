@@ -4,12 +4,14 @@ import 'package:intl/intl.dart';
 import '../models/assignment.dart';
 import '../models/subject_tag.dart';
 
-class AssignmentCard extends StatelessWidget {
+class AssignmentCard extends StatefulWidget {
   final Assignment assignment;
   final SubjectTag? tag;
   final VoidCallback onToggleComplete;
   final VoidCallback onEdit;
   final VoidCallback onDelete;
+  final VoidCallback? onSwipeDelete;
+  final ValueChanged<int>? onToggleSubtask;
   final VoidCallback onSyncToCalendar;
   final bool isInAppCalendarOnly;
 
@@ -20,9 +22,18 @@ class AssignmentCard extends StatelessWidget {
     required this.onToggleComplete,
     required this.onEdit,
     required this.onDelete,
+    this.onSwipeDelete,
+    this.onToggleSubtask,
     required this.onSyncToCalendar,
     this.isInAppCalendarOnly = false,
   });
+
+  @override
+  State<AssignmentCard> createState() => _AssignmentCardState();
+}
+
+class _AssignmentCardState extends State<AssignmentCard> {
+  bool _subtasksExpanded = false;
 
   String _formatRemaining(DateTime deadline) {
     final now = DateTime.now();
@@ -48,10 +59,13 @@ class AssignmentCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final assignment = widget.assignment;
+    final tag = widget.tag;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;
     final dateText = DateFormat('EEE, MMM d • h:mm a').format(assignment.deadline);
     final tagColor = tag?.color ?? colorScheme.outline;
+    final priorityColor = assignment.priority.color;
 
     Color urgencyColor;
     if (assignment.isCompleted) {
@@ -64,7 +78,7 @@ class AssignmentCard extends StatelessWidget {
       urgencyColor = colorScheme.primary;
     }
 
-    return Card(
+    final cardContent = Card(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
       elevation: 0,
       shape: RoundedRectangleBorder(
@@ -77,7 +91,7 @@ class AssignmentCard extends StatelessWidget {
       ),
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
-        onTap: onEdit,
+        onTap: widget.onEdit,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(8, 10, 12, 12),
           child: Row(
@@ -85,7 +99,7 @@ class AssignmentCard extends StatelessWidget {
             children: [
               Checkbox(
                 value: assignment.isCompleted,
-                onChanged: (_) => onToggleComplete(),
+                onChanged: (_) => widget.onToggleComplete(),
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(6),
                 ),
@@ -119,13 +133,13 @@ class AssignmentCard extends StatelessWidget {
                           onSelected: (value) {
                             switch (value) {
                               case 'calendar':
-                                onSyncToCalendar();
+                                widget.onSyncToCalendar();
                                 break;
                               case 'edit':
-                                onEdit();
+                                widget.onEdit();
                                 break;
                               case 'delete':
-                                onDelete();
+                                widget.onDelete();
                                 break;
                             }
                           },
@@ -137,7 +151,7 @@ class AssignmentCard extends StatelessWidget {
                                   const Icon(Icons.event, size: 18),
                                   const SizedBox(width: 10),
                                   Text(
-                                    isInAppCalendarOnly
+                                    widget.isInAppCalendarOnly
                                         ? 'View in In-App Calendar'
                                         : (assignment.calendarEventId != null
                                             ? 'Update in Calendar'
@@ -216,6 +230,35 @@ class AssignmentCard extends StatelessWidget {
                       runSpacing: 6,
                       crossAxisAlignment: WrapCrossAlignment.center,
                       children: [
+                        // Priority badge
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4,
+                          ),
+                          decoration: BoxDecoration(
+                            color: priorityColor.withValues(alpha: 0.12),
+                            borderRadius: BorderRadius.circular(20),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.flag,
+                                size: 12,
+                                color: priorityColor,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                assignment.priority.label,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: priorityColor,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
                         if (tag != null)
                           Container(
                             padding: const EdgeInsets.symmetric(
@@ -242,7 +285,7 @@ class AssignmentCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 6),
                                 Text(
-                                  tag!.name,
+                                  tag.name,
                                   style: theme.textTheme.labelSmall?.copyWith(
                                     color: tagColor,
                                     fontWeight: FontWeight.w600,
@@ -271,7 +314,7 @@ class AssignmentCard extends StatelessWidget {
                           ),
                         ),
                         InkWell(
-                          onTap: onSyncToCalendar,
+                          onTap: widget.onSyncToCalendar,
                           borderRadius: BorderRadius.circular(20),
                           child: Container(
                             padding: const EdgeInsets.symmetric(
@@ -298,7 +341,7 @@ class AssignmentCard extends StatelessWidget {
                                 ),
                                 const SizedBox(width: 4),
                                 Text(
-                                  isInAppCalendarOnly
+                                  widget.isInAppCalendarOnly
                                       ? 'In-App Calendar'
                                       : (assignment.calendarEventId != null
                                           ? 'In Calendar'
@@ -316,6 +359,103 @@ class AssignmentCard extends StatelessWidget {
                         ),
                       ],
                     ),
+                    // Subtasks progress bar + expandable mini-checklist
+                    if (assignment.subtasks.isNotEmpty) ...[
+                      const SizedBox(height: 10),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(8),
+                        onTap: () => setState(
+                          () => _subtasksExpanded = !_subtasksExpanded,
+                        ),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 2),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                children: [
+                                  Icon(
+                                    Icons.checklist_outlined,
+                                    size: 15,
+                                    color: colorScheme.primary,
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    'Subtasks ${assignment.completedSubtasksCount}/${assignment.subtasks.length}',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      fontWeight: FontWeight.w600,
+                                      color: colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const Spacer(),
+                                  Icon(
+                                    _subtasksExpanded
+                                        ? Icons.expand_less
+                                        : Icons.expand_more,
+                                    size: 18,
+                                    color: colorScheme.onSurfaceVariant,
+                                  ),
+                                ],
+                              ),
+                              const SizedBox(height: 5),
+                              ClipRRect(
+                                borderRadius: BorderRadius.circular(4),
+                                child: LinearProgressIndicator(
+                                  value: assignment.subtaskProgress,
+                                  minHeight: 6,
+                                  backgroundColor:
+                                      colorScheme.surfaceContainerHighest,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                      if (_subtasksExpanded) ...[
+                        const SizedBox(height: 4),
+                        ...List.generate(assignment.subtasks.length, (i) {
+                          final sub = assignment.subtasks[i];
+                          return InkWell(
+                            borderRadius: BorderRadius.circular(8),
+                            onTap: widget.onToggleSubtask == null
+                                ? null
+                                : () => widget.onToggleSubtask!(i),
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(vertical: 2),
+                              child: Row(
+                                children: [
+                                  SizedBox(
+                                    width: 24,
+                                    height: 24,
+                                    child: Checkbox(
+                                      value: sub.isDone,
+                                      visualDensity: VisualDensity.compact,
+                                      onChanged: widget.onToggleSubtask == null
+                                          ? null
+                                          : (_) => widget.onToggleSubtask!(i),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Expanded(
+                                    child: Text(
+                                      sub.title,
+                                      style: theme.textTheme.bodySmall?.copyWith(
+                                        decoration: sub.isDone
+                                            ? TextDecoration.lineThrough
+                                            : null,
+                                        color: sub.isDone
+                                            ? colorScheme.onSurfaceVariant
+                                            : colorScheme.onSurface,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        }),
+                      ],
+                    ],
                   ],
                 ),
               ),
@@ -323,6 +463,75 @@ class AssignmentCard extends StatelessWidget {
           ),
         ),
       ),
+    );
+
+    final swipeDeleteHandler = widget.onSwipeDelete ?? widget.onDelete;
+
+    return Dismissible(
+      key: ValueKey('assignment_${assignment.id ?? assignment.hashCode}'),
+      background: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: Colors.green.shade600,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        alignment: Alignment.centerLeft,
+        child: Row(
+          children: [
+            Icon(
+              assignment.isCompleted
+                  ? Icons.undo_outlined
+                  : Icons.check_circle_outline,
+              color: Colors.white,
+            ),
+            const SizedBox(width: 8),
+            Text(
+              assignment.isCompleted ? 'Mark Pending' : 'Complete',
+              style: const TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+          ],
+        ),
+      ),
+      secondaryBackground: Container(
+        margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 20),
+        decoration: BoxDecoration(
+          color: colorScheme.error,
+          borderRadius: BorderRadius.circular(16),
+        ),
+        alignment: Alignment.centerRight,
+        child: const Row(
+          mainAxisAlignment: MainAxisAlignment.end,
+          children: [
+            Text(
+              'Delete',
+              style: TextStyle(
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            SizedBox(width: 8),
+            Icon(Icons.delete_outline, color: Colors.white),
+          ],
+        ),
+      ),
+      confirmDismiss: (direction) async {
+        if (direction == DismissDirection.startToEnd) {
+          widget.onToggleComplete();
+          return false;
+        }
+        return true;
+      },
+      onDismissed: (direction) {
+        if (direction == DismissDirection.endToStart) {
+          swipeDeleteHandler();
+        }
+      },
+      child: cardContent,
     );
   }
 }

@@ -65,10 +65,13 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController _titleController;
   late final TextEditingController _descriptionController;
+  final _subtaskController = TextEditingController();
   late List<SubjectTag> _tags;
   int? _selectedTagId;
   late DateTime _deadline;
   late bool _syncToCalendar;
+  late AssignmentPriority _priority;
+  late List<SubtaskItem> _subtasks;
 
   @override
   void initState() {
@@ -82,6 +85,8 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
     );
     _selectedTagId = widget.existing?.subjectId ??
         (_tags.isNotEmpty ? _tags.first.id : null);
+    _priority = widget.existing?.priority ?? AssignmentPriority.medium;
+    _subtasks = List<SubtaskItem>.from(widget.existing?.subtasks ?? const []);
 
     if (widget.existing != null) {
       _deadline = widget.existing!.deadline;
@@ -98,7 +103,17 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
   void dispose() {
     _titleController.dispose();
     _descriptionController.dispose();
+    _subtaskController.dispose();
     super.dispose();
+  }
+
+  void _addSubtask() {
+    final text = _subtaskController.text.trim();
+    if (text.isEmpty) return;
+    setState(() {
+      _subtasks.add(SubtaskItem(title: text));
+      _subtaskController.clear();
+    });
   }
 
   Future<void> _pickDate() async {
@@ -161,6 +176,12 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
 
   void _submit() {
     if (!_formKey.currentState!.validate()) return;
+    // Also capture any subtask text the user typed without pressing '+'
+    final pendingSubtask = _subtaskController.text.trim();
+    final finalSubtasks = List<SubtaskItem>.from(_subtasks);
+    if (pendingSubtask.isNotEmpty) {
+      finalSubtasks.add(SubtaskItem(title: pendingSubtask));
+    }
     final assignment = Assignment(
       id: widget.existing?.id,
       title: _titleController.text.trim(),
@@ -170,6 +191,8 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
       isCompleted: widget.existing?.isCompleted ?? false,
       calendarEventId: widget.existing?.calendarEventId,
       createdAt: widget.existing?.createdAt ?? DateTime.now(),
+      priority: _priority,
+      subtasks: finalSubtasks,
     );
     Navigator.of(context).pop(
       AssignmentFormResult(
@@ -268,6 +291,118 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
                   }),
                 ],
               ),
+              const SizedBox(height: 16),
+              Text(
+                'Priority',
+                style: theme.textTheme.labelLarge,
+              ),
+              const SizedBox(height: 8),
+              SizedBox(
+                width: double.infinity,
+                child: SegmentedButton<AssignmentPriority>(
+                  showSelectedIcon: false,
+                  segments: AssignmentPriority.values
+                      .map(
+                        (p) => ButtonSegment<AssignmentPriority>(
+                          value: p,
+                          icon: Icon(Icons.flag_outlined, size: 16, color: p.color),
+                          label: Text(p.label),
+                        ),
+                      )
+                      .toList(),
+                  selected: {_priority},
+                  onSelectionChanged: (sel) {
+                    if (sel.isNotEmpty) {
+                      setState(() => _priority = sel.first);
+                    }
+                  },
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Text(
+                    'Subtasks / Checklist',
+                    style: theme.textTheme.labelLarge,
+                  ),
+                  if (_subtasks.isNotEmpty)
+                    Text(
+                      '${_subtasks.where((s) => s.isDone).length}/${_subtasks.length} done',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _subtaskController,
+                      textCapitalization: TextCapitalization.sentences,
+                      textInputAction: TextInputAction.done,
+                      onSubmitted: (_) => _addSubtask(),
+                      decoration: const InputDecoration(
+                        hintText: 'Add a step (e.g., Read Chapter 4)',
+                        isDense: true,
+                        border: OutlineInputBorder(),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.tonalIcon(
+                    onPressed: _addSubtask,
+                    icon: const Icon(Icons.add, size: 18),
+                    label: const Text('Add'),
+                  ),
+                ],
+              ),
+              if (_subtasks.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                ...List.generate(_subtasks.length, (index) {
+                  final item = _subtasks[index];
+                  return Padding(
+                    padding: const EdgeInsets.only(bottom: 4),
+                    child: Row(
+                      children: [
+                        Checkbox(
+                          visualDensity: VisualDensity.compact,
+                          value: item.isDone,
+                          onChanged: (v) {
+                            setState(() {
+                              _subtasks[index] =
+                                  item.copyWith(isDone: v ?? false);
+                            });
+                          },
+                        ),
+                        Expanded(
+                          child: Text(
+                            item.title,
+                            style: theme.textTheme.bodyMedium?.copyWith(
+                              decoration: item.isDone
+                                  ? TextDecoration.lineThrough
+                                  : null,
+                              color: item.isDone
+                                  ? theme.colorScheme.onSurfaceVariant
+                                  : null,
+                            ),
+                          ),
+                        ),
+                        IconButton(
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(Icons.close, size: 18),
+                          tooltip: 'Remove step',
+                          onPressed: () {
+                            setState(() => _subtasks.removeAt(index));
+                          },
+                        ),
+                      ],
+                    ),
+                  );
+                }),
+              ],
               const SizedBox(height: 16),
               Text(
                 'Deadline',

@@ -4,12 +4,23 @@ import '../models/assignment.dart';
 import '../models/subject_tag.dart';
 import '../widgets/assignment_card.dart';
 
+enum AssignmentSortBy {
+  dueDate('Due Date'),
+  priority('Priority'),
+  subject('Subject');
+
+  final String label;
+  const AssignmentSortBy(this.label);
+}
+
 class AssignmentsScreen extends StatefulWidget {
   final List<Assignment> assignments;
   final List<SubjectTag> tags;
   final ValueChanged<Assignment> onToggleComplete;
   final ValueChanged<Assignment> onEdit;
   final ValueChanged<Assignment> onDelete;
+  final ValueChanged<Assignment>? onSwipeDelete;
+  final void Function(Assignment assignment, int subtaskIndex)? onToggleSubtask;
   final ValueChanged<Assignment> onSyncToCalendar;
   final bool isInAppCalendarOnly;
 
@@ -20,6 +31,8 @@ class AssignmentsScreen extends StatefulWidget {
     required this.onToggleComplete,
     required this.onEdit,
     required this.onDelete,
+    this.onSwipeDelete,
+    this.onToggleSubtask,
     required this.onSyncToCalendar,
     this.isInAppCalendarOnly = false,
   });
@@ -29,8 +42,17 @@ class AssignmentsScreen extends StatefulWidget {
 }
 
 class _AssignmentsScreenState extends State<AssignmentsScreen> {
+  final _searchController = TextEditingController();
+  String _searchQuery = '';
   int? _selectedTagId;
   bool _showCompleted = true;
+  AssignmentSortBy _sortBy = AssignmentSortBy.dueDate;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   SubjectTag? _findTag(int? tagId) {
     if (tagId == null) return null;
@@ -38,6 +60,41 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
       if (tag.id == tagId) return tag;
     }
     return null;
+  }
+
+  bool _matchesQuery(Assignment a, String query) {
+    if (query.isEmpty) return true;
+    final lower = query.toLowerCase();
+    if (a.title.toLowerCase().contains(lower)) return true;
+    if (a.description.toLowerCase().contains(lower)) return true;
+    final tag = _findTag(a.subjectId);
+    if (tag != null && tag.name.toLowerCase().contains(lower)) return true;
+    if (a.priority.label.toLowerCase().contains(lower)) return true;
+    for (final sub in a.subtasks) {
+      if (sub.title.toLowerCase().contains(lower)) return true;
+    }
+    return false;
+  }
+
+  int _compareAssignments(Assignment a, Assignment b) {
+    // Always keep incomplete tasks above completed ones
+    if (a.isCompleted != b.isCompleted) {
+      return a.isCompleted ? 1 : -1;
+    }
+    switch (_sortBy) {
+      case AssignmentSortBy.dueDate:
+        return a.deadline.compareTo(b.deadline);
+      case AssignmentSortBy.priority:
+        final pCmp = a.priority.sortRank.compareTo(b.priority.sortRank);
+        if (pCmp != 0) return pCmp;
+        return a.deadline.compareTo(b.deadline);
+      case AssignmentSortBy.subject:
+        final aName = (_findTag(a.subjectId)?.name ?? 'zzz').toLowerCase();
+        final bName = (_findTag(b.subjectId)?.name ?? 'zzz').toLowerCase();
+        final sCmp = aName.compareTo(bName);
+        if (sCmp != 0) return sCmp;
+        return a.deadline.compareTo(b.deadline);
+    }
   }
 
   @override
@@ -66,8 +123,12 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
       if (!_showCompleted && a.isCompleted) {
         return false;
       }
+      if (!_matchesQuery(a, _searchQuery)) {
+        return false;
+      }
       return true;
-    }).toList();
+    }).toList()
+      ..sort(_compareAssignments);
 
     return CustomScrollView(
       slivers: [
@@ -100,6 +161,41 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                   color: Colors.green.shade700,
                 ),
               ],
+            ),
+          ),
+        ),
+        // Search bar
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (value) => setState(() => _searchQuery = value.trim()),
+              decoration: InputDecoration(
+                hintText: 'Search assignments, notes, or subtasks...',
+                prefixIcon: const Icon(Icons.search, size: 20),
+                suffixIcon: _searchQuery.isEmpty
+                    ? null
+                    : IconButton(
+                        icon: const Icon(Icons.clear, size: 18),
+                        tooltip: 'Clear search',
+                        onPressed: () {
+                          _searchController.clear();
+                          setState(() => _searchQuery = '');
+                        },
+                      ),
+                isDense: true,
+                filled: true,
+                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 10,
+                ),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(14),
+                  borderSide: BorderSide.none,
+                ),
+              ),
             ),
           ),
         ),
@@ -144,14 +240,65 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
         ),
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+            padding: const EdgeInsets.fromLTRB(16, 2, 12, 4),
             child: Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
               children: [
                 Text(
                   '${filtered.length} assignment${filtered.length == 1 ? '' : 's'}',
                   style: theme.textTheme.labelMedium?.copyWith(
                     color: colorScheme.onSurfaceVariant,
+                  ),
+                ),
+                const Spacer(),
+                PopupMenuButton<AssignmentSortBy>(
+                  tooltip: 'Sort assignments',
+                  initialValue: _sortBy,
+                  onSelected: (value) => setState(() => _sortBy = value),
+                  itemBuilder: (context) => AssignmentSortBy.values
+                      .map(
+                        (s) => PopupMenuItem<AssignmentSortBy>(
+                          value: s,
+                          child: Row(
+                            children: [
+                              Icon(
+                                _sortBy == s
+                                    ? Icons.check
+                                    : Icons.sort,
+                                size: 18,
+                                color: _sortBy == s
+                                    ? colorScheme.primary
+                                    : colorScheme.onSurfaceVariant,
+                              ),
+                              const SizedBox(width: 10),
+                              Text('Sort by ${s.label}'),
+                            ],
+                          ),
+                        ),
+                      )
+                      .toList(),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 8,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.sort,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 4),
+                        Text(
+                          _sortBy.label,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            color: colorScheme.primary,
+                            fontWeight: FontWeight.w600,
+                          ),
+                        ),
+                      ],
+                    ),
                   ),
                 ),
                 TextButton.icon(
@@ -164,7 +311,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                     size: 16,
                   ),
                   label: Text(
-                    _showCompleted ? 'Hide completed' : 'Show completed',
+                    _showCompleted ? 'Hide done' : 'Show done',
                   ),
                 ),
               ],
@@ -197,8 +344,8 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                     const SizedBox(height: 6),
                     Text(
                       widget.assignments.isEmpty
-                          ? 'Tap "+ Add Assignment" to track your first deadline and sync it to your Calendar app.'
-                          : 'Try changing the subject filter or showing completed tasks.',
+                          ? 'Tap "+ Add Assignment" to track your first deadline.'
+                          : 'Try clearing the search, changing the subject filter, or showing completed tasks.',
                       textAlign: TextAlign.center,
                       style: theme.textTheme.bodyMedium?.copyWith(
                         color: colorScheme.onSurfaceVariant,
@@ -222,6 +369,12 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                   onToggleComplete: () => widget.onToggleComplete(assignment),
                   onEdit: () => widget.onEdit(assignment),
                   onDelete: () => widget.onDelete(assignment),
+                  onSwipeDelete: widget.onSwipeDelete == null
+                      ? null
+                      : () => widget.onSwipeDelete!(assignment),
+                  onToggleSubtask: widget.onToggleSubtask == null
+                      ? null
+                      : (i) => widget.onToggleSubtask!(assignment, i),
                   onSyncToCalendar: () => widget.onSyncToCalendar(assignment),
                   isInAppCalendarOnly: widget.isInAppCalendarOnly,
                 );

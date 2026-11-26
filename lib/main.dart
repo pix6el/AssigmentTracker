@@ -310,6 +310,50 @@ class _HomeShellState extends State<HomeShell> {
     final updated = assignment.copyWith(isCompleted: !assignment.isCompleted);
     await _db.updateAssignment(updated);
     await _loadData();
+    _showSnack(
+      updated.isCompleted
+          ? 'Marked "${updated.title}" completed'
+          : 'Marked "${updated.title}" pending',
+    );
+  }
+
+  Future<void> _handleToggleSubtask(
+    Assignment assignment,
+    int subtaskIndex,
+  ) async {
+    if (subtaskIndex < 0 || subtaskIndex >= assignment.subtasks.length) return;
+    final nextSubtasks = List<SubtaskItem>.from(assignment.subtasks);
+    final current = nextSubtasks[subtaskIndex];
+    nextSubtasks[subtaskIndex] = current.copyWith(isDone: !current.isDone);
+    final updated = assignment.copyWith(subtasks: nextSubtasks);
+    await _db.updateAssignment(updated);
+    await _loadData();
+  }
+
+  Future<void> _handleQuickDeleteAssignment(Assignment assignment) async {
+    if (assignment.id == null) return;
+    if (assignment.calendarEventId != null) {
+      await _calendar.deleteDeadlineEvent(assignment.calendarEventId);
+    }
+    await _db.deleteAssignment(assignment.id!);
+    await _loadData();
+
+    if (!mounted) return;
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(
+        SnackBar(
+          duration: const Duration(seconds: 5),
+          content: Text('Deleted "${assignment.title}"'),
+          action: SnackBarAction(
+            label: 'UNDO',
+            onPressed: () async {
+              await _db.insertAssignment(assignment);
+              await _loadData();
+            },
+          ),
+        ),
+      );
   }
 
   Future<void> _handleDeleteAssignment(Assignment assignment) async {
@@ -431,6 +475,8 @@ class _HomeShellState extends State<HomeShell> {
                   onToggleComplete: _handleToggleComplete,
                   onEdit: _handleEditAssignment,
                   onDelete: _handleDeleteAssignment,
+                  onSwipeDelete: _handleQuickDeleteAssignment,
+                  onToggleSubtask: _handleToggleSubtask,
                   onSyncToCalendar: _handleSyncToCalendar,
                   isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
                 ),
@@ -441,6 +487,8 @@ class _HomeShellState extends State<HomeShell> {
                   onToggleComplete: _handleToggleComplete,
                   onEdit: _handleEditAssignment,
                   onDelete: _handleDeleteAssignment,
+                  onSwipeDelete: _handleQuickDeleteAssignment,
+                  onToggleSubtask: _handleToggleSubtask,
                   onSyncToCalendar: _handleSyncToCalendar,
                   isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
                   focusDate: _calendarFocusDate,

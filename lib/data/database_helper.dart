@@ -23,7 +23,7 @@ class DatabaseHelper {
 
     return openDatabase(
       fullPath,
-      version: 3,
+      version: 4,
       onConfigure: (db) async {
         await db.execute('PRAGMA foreign_keys = ON');
       },
@@ -46,6 +46,8 @@ class DatabaseHelper {
             is_completed INTEGER NOT NULL DEFAULT 0,
             calendar_event_id TEXT,
             created_at_millis INTEGER NOT NULL,
+            priority INTEGER NOT NULL DEFAULT 1,
+            subtasks_json TEXT NOT NULL DEFAULT '[]',
             FOREIGN KEY (subject_id) REFERENCES subject_tags(id) ON DELETE SET NULL
           )
         ''');
@@ -91,6 +93,14 @@ class DatabaseHelper {
               conflictAlgorithm: ConflictAlgorithm.ignore,
             );
           }
+        }
+        if (oldVersion < 4) {
+          await db.execute(
+            'ALTER TABLE assignments ADD COLUMN priority INTEGER NOT NULL DEFAULT 1',
+          );
+          await db.execute(
+            "ALTER TABLE assignments ADD COLUMN subtasks_json TEXT NOT NULL DEFAULT '[]'",
+          );
         }
       },
     );
