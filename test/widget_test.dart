@@ -51,11 +51,13 @@ void main() {
   test('AppSettings round-trips to and from key-value map', () {
     const settings = AppSettings(
       themeMode: ThemeMode.dark,
+      colorTheme: AppColorTheme.purple,
       calendarMode: CalendarAppMode.inAppOnly,
     );
 
     final restored = AppSettings.fromKeyValues(settings.toKeyValues());
     expect(restored.themeMode, ThemeMode.dark);
+    expect(restored.colorTheme, AppColorTheme.purple);
     expect(restored.calendarMode, CalendarAppMode.inAppOnly);
     expect(restored.isInAppCalendarOnly, isTrue);
     expect(restored.calendarSummaryLabel, 'In-App Calendar');
@@ -90,17 +92,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(current.themeMode, ThemeMode.light);
 
+    // Switch Color Theme to Ocean Blue
+    await tester.tap(find.text('Ocean Blue'));
+    await tester.pumpAndSettle();
+    expect(current.colorTheme, AppColorTheme.blue);
+
     // Select In-App Calendar
+    await tester.scrollUntilVisible(find.text('In-App Calendar'), 200);
+    await tester.ensureVisible(find.text('In-App Calendar'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('In-App Calendar'));
     await tester.pumpAndSettle();
     expect(current.calendarMode, CalendarAppMode.inAppOnly);
 
     // Select Ask Every Time
+    await tester.scrollUntilVisible(find.text('Ask Every Time'), 200);
+    await tester.ensureVisible(find.text('Ask Every Time'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Ask Every Time'));
     await tester.pumpAndSettle();
     expect(current.calendarMode, CalendarAppMode.askEveryTime);
 
     // Select Default Android Calendar
+    await tester.scrollUntilVisible(find.text('Default Android Calendar'), 200);
+    await tester.ensureVisible(find.text('Default Android Calendar'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Default Android Calendar'));
     await tester.pumpAndSettle();
     expect(current.calendarMode, CalendarAppMode.defaultAndroid);

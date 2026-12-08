@@ -69,7 +69,7 @@ class TagsScreen extends StatelessWidget {
     }
 
     return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 164),
       itemCount: tags.length,
       itemBuilder: (context, index) {
         final tag = tags[index];

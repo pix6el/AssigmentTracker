@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../models/app_settings.dart';
+
 /// Brand palette derived from the "AT" app logo.
 class AppColors {
   AppColors._();
@@ -9,8 +11,8 @@ class AppColors {
   static const teal = Color(0xFF20B2A0);
   static const tealDark = Color(0xFF14897B);
   static const lightBackground = Color(0xFFF6F7F9);
-  static const darkBackground = Color(0xFF0B1220);
-  static const darkSurface = Color(0xFF141C2E);
+  static const darkBackground = Color(0xFF000000);
+  static const darkSurface = Color(0xFF0E0E0E);
 
   static const heroGradient = LinearGradient(
     begin: Alignment.topLeft,
@@ -18,30 +20,67 @@ class AppColors {
     colors: [navy, navyLight, tealDark],
     stops: [0.0, 0.55, 1.0],
   );
+
+  static const heroGradientDark = LinearGradient(
+    begin: Alignment.topLeft,
+    end: Alignment.bottomRight,
+    colors: [Color(0xFF0A0A0A), Color(0xFF101920), Color(0xFF0E3E38)],
+    stops: [0.0, 0.55, 1.0],
+  );
 }
 
 class AppTheme {
   AppTheme._();
 
-  static ThemeData light() => _build(Brightness.light);
-  static ThemeData dark() => _build(Brightness.dark);
+  static ThemeData light([AppColorTheme colorTheme = AppColorTheme.teal]) =>
+      _build(Brightness.light, colorTheme);
 
-  static ThemeData _build(Brightness brightness) {
+  static ThemeData dark([AppColorTheme colorTheme = AppColorTheme.teal]) =>
+      _build(Brightness.dark, colorTheme);
+
+  static LinearGradient heroGradient(
+    AppColorTheme colorTheme,
+    Brightness brightness,
+  ) {
+    if (brightness == Brightness.dark) {
+      final accent = Color.lerp(Colors.black, colorTheme.darkPrimary, 0.35)!;
+      final mid = Color.lerp(const Color(0xFF0A0A0A), colorTheme.heroBase, 0.45)!;
+      return LinearGradient(
+        begin: Alignment.topLeft,
+        end: Alignment.bottomRight,
+        colors: [const Color(0xFF0A0A0A), mid, accent],
+        stops: const [0.0, 0.55, 1.0],
+      );
+    }
+    final mid = Color.lerp(colorTheme.heroBase, colorTheme.lightPrimary, 0.35)!;
+    return LinearGradient(
+      begin: Alignment.topLeft,
+      end: Alignment.bottomRight,
+      colors: [colorTheme.heroBase, mid, colorTheme.lightPrimary],
+      stops: const [0.0, 0.55, 1.0],
+    );
+  }
+
+  static ThemeData _build(Brightness brightness, AppColorTheme colorTheme) {
     final isDark = brightness == Brightness.dark;
+    final primary = isDark ? colorTheme.darkPrimary : colorTheme.lightPrimary;
 
     final base = ColorScheme.fromSeed(
-      seedColor: AppColors.teal,
+      seedColor: primary,
       brightness: brightness,
     );
     final scheme = base.copyWith(
-      primary: isDark ? AppColors.teal : AppColors.tealDark,
+      primary: primary,
       onPrimary: Colors.white,
-      secondary: isDark ? const Color(0xFF9FB3D9) : AppColors.navy,
-      onSecondary: isDark ? AppColors.navy : Colors.white,
+      secondary: isDark ? const Color(0xFFA0A8B8) : colorTheme.heroBase,
+      onSecondary: isDark ? Colors.black : Colors.white,
       surface: isDark ? AppColors.darkBackground : AppColors.lightBackground,
-      surfaceContainerLowest: isDark ? AppColors.darkSurface : Colors.white,
+      surfaceContainerLowest: isDark ? Colors.black : Colors.white,
       surfaceContainerLow: isDark ? AppColors.darkSurface : Colors.white,
-      outlineVariant: isDark ? const Color(0xFF26314A) : const Color(0xFFE3E7EE),
+      surfaceContainer: isDark ? const Color(0xFF121212) : const Color(0xFFF0F2F6),
+      surfaceContainerHigh: isDark ? const Color(0xFF181818) : const Color(0xFFE9ECF2),
+      surfaceContainerHighest: isDark ? const Color(0xFF1F1F1F) : const Color(0xFFE2E6EE),
+      outlineVariant: isDark ? const Color(0xFF222222) : const Color(0xFFE3E7EE),
     );
 
     final cardColor = isDark ? AppColors.darkSurface : Colors.white;
@@ -152,7 +191,7 @@ class AppTheme {
         ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
-        backgroundColor: isDark ? AppColors.teal : AppColors.navy,
+        backgroundColor: isDark ? primary : colorTheme.heroBase,
         foregroundColor: Colors.white,
         elevation: 4,
         shape: RoundedRectangleBorder(borderRadius: radius20),
@@ -161,7 +200,7 @@ class AppTheme {
       navigationBarTheme: NavigationBarThemeData(
         height: 68,
         elevation: 0,
-        backgroundColor: cardColor,
+        backgroundColor: isDark ? Colors.black : cardColor,
         surfaceTintColor: Colors.transparent,
         indicatorColor: scheme.primary.withValues(alpha: 0.16),
         indicatorShape: RoundedRectangleBorder(
@@ -196,9 +235,9 @@ class AppTheme {
       ),
       snackBarTheme: SnackBarThemeData(
         behavior: SnackBarBehavior.floating,
-        backgroundColor: AppColors.navy,
+        backgroundColor: isDark ? const Color(0xFF1A1A1A) : colorTheme.heroBase,
         contentTextStyle: const TextStyle(color: Colors.white),
-        actionTextColor: AppColors.teal,
+        actionTextColor: colorTheme.darkPrimary,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
       checkboxTheme: CheckboxThemeData(

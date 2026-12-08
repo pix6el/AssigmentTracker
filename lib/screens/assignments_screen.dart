@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
+import '../models/app_settings.dart';
 import '../models/assignment.dart';
 import '../models/subject_tag.dart';
 import '../theme/app_theme.dart';
@@ -25,6 +26,7 @@ class AssignmentsScreen extends StatefulWidget {
   final void Function(Assignment assignment, int subtaskIndex)? onToggleSubtask;
   final ValueChanged<Assignment> onSyncToCalendar;
   final bool isInAppCalendarOnly;
+  final AppColorTheme colorTheme;
 
   const AssignmentsScreen({
     super.key,
@@ -37,6 +39,7 @@ class AssignmentsScreen extends StatefulWidget {
     this.onToggleSubtask,
     required this.onSyncToCalendar,
     this.isInAppCalendarOnly = false,
+    this.colorTheme = AppColorTheme.teal,
   });
 
   @override
@@ -143,6 +146,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
               overdue: overdueCount,
               done: completedCount,
               total: widget.assignments.length,
+              colorTheme: widget.colorTheme,
             ),
           ),
         ),
@@ -344,7 +348,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
           )
         else
           SliverPadding(
-            padding: const EdgeInsets.only(bottom: 96),
+            padding: const EdgeInsets.only(bottom: 164),
             sliver: SliverList.builder(
               itemCount: filtered.length,
               itemBuilder: (context, index) {
@@ -378,6 +382,7 @@ class _HeroHeader extends StatelessWidget {
   final int overdue;
   final int done;
   final int total;
+  final AppColorTheme colorTheme;
 
   const _HeroHeader({
     required this.pending,
@@ -385,6 +390,7 @@ class _HeroHeader extends StatelessWidget {
     required this.overdue,
     required this.done,
     required this.total,
+    required this.colorTheme,
   });
 
   String _greeting() {
@@ -400,17 +406,21 @@ class _HeroHeader extends StatelessWidget {
     final progress = total == 0 ? 0.0 : done / total;
     final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
 
+    final isDark = theme.brightness == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
-        gradient: AppColors.heroGradient,
+        gradient: AppTheme.heroGradient(colorTheme, theme.brightness),
         borderRadius: BorderRadius.circular(24),
-        boxShadow: [
-          BoxShadow(
-            color: AppColors.navy.withValues(alpha: 0.25),
-            blurRadius: 20,
-            offset: const Offset(0, 8),
-          ),
-        ],
+        border: isDark ? Border.all(color: const Color(0xFF222222)) : null,
+        boxShadow: isDark
+            ? null
+            : [
+                BoxShadow(
+                  color: colorTheme.heroBase.withValues(alpha: 0.25),
+                  blurRadius: 20,
+                  offset: const Offset(0, 8),
+                ),
+              ],
       ),
       padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
       child: Column(
@@ -460,7 +470,7 @@ class _HeroHeader extends StatelessWidget {
                       value: progress,
                       strokeWidth: 6,
                       strokeCap: StrokeCap.round,
-                      color: AppColors.teal,
+                      color: colorTheme.darkPrimary,
                       backgroundColor: Colors.white.withValues(alpha: 0.15),
                     ),
                     Center(

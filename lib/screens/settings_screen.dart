@@ -288,9 +288,13 @@ class SettingsScreen extends StatelessWidget {
     final colorScheme = theme.colorScheme;
 
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 112),
       children: [
-        // ---- Appearance ----
+        // ---- Quick Status Overview ----
+        _SettingsOverviewCard(settings: settings),
+        const SizedBox(height: 20),
+
+        // ---- 1. Appearance ----
         const _SectionHeader(
           icon: Icons.palette_outlined,
           title: 'Appearance',
@@ -300,7 +304,7 @@ class SettingsScreen extends StatelessWidget {
           margin: EdgeInsets.zero,
           elevation: 0,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             side: BorderSide(color: colorScheme.outlineVariant),
           ),
           child: Padding(
@@ -308,20 +312,24 @@ class SettingsScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  'App Theme',
-                  style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                  ),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'App Theme',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      _themeLabel(settings.themeMode),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  _themeLabel(settings.themeMode),
-                  style: theme.textTheme.bodySmall?.copyWith(
-                    color: colorScheme.onSurfaceVariant,
-                  ),
-                ),
-                const SizedBox(height: 14),
+                const SizedBox(height: 10),
                 SizedBox(
                   width: double.infinity,
                   child: SegmentedButton<ThemeMode>(
@@ -329,17 +337,17 @@ class SettingsScreen extends StatelessWidget {
                     segments: const [
                       ButtonSegment<ThemeMode>(
                         value: ThemeMode.system,
-                        icon: Icon(Icons.brightness_auto_outlined, size: 18),
+                        icon: Icon(Icons.brightness_auto_outlined, size: 17),
                         label: Text('System'),
                       ),
                       ButtonSegment<ThemeMode>(
                         value: ThemeMode.light,
-                        icon: Icon(Icons.light_mode_outlined, size: 18),
+                        icon: Icon(Icons.light_mode_outlined, size: 17),
                         label: Text('Light'),
                       ),
                       ButtonSegment<ThemeMode>(
                         value: ThemeMode.dark,
-                        icon: Icon(Icons.dark_mode_outlined, size: 18),
+                        icon: Icon(Icons.dark_mode_outlined, size: 17),
                         label: Text('Dark'),
                       ),
                     ],
@@ -353,98 +361,136 @@ class SettingsScreen extends StatelessWidget {
                     },
                   ),
                 ),
+                const SizedBox(height: 16),
+                const Divider(height: 1),
+                const SizedBox(height: 14),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Color Theme',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    Text(
+                      settings.colorTheme.label,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: colorScheme.primary,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: AppColorTheme.values.map((palette) {
+                    final selected = settings.colorTheme == palette;
+                    final swatchColor = theme.brightness == Brightness.dark
+                        ? palette.darkPrimary
+                        : palette.lightPrimary;
+                    return InkWell(
+                      borderRadius: BorderRadius.circular(24),
+                      onTap: () {
+                        onSettingsChanged(
+                          settings.copyWith(colorTheme: palette),
+                        );
+                      },
+                      child: AnimatedContainer(
+                        duration: const Duration(milliseconds: 180),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 6,
+                        ),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? swatchColor.withValues(alpha: 0.14)
+                              : Colors.transparent,
+                          borderRadius: BorderRadius.circular(24),
+                          border: Border.all(
+                            color: selected
+                                ? swatchColor
+                                : colorScheme.outlineVariant,
+                            width: selected ? 1.6 : 1.0,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 16,
+                              height: 16,
+                              decoration: BoxDecoration(
+                                color: swatchColor,
+                                shape: BoxShape.circle,
+                              ),
+                              child: selected
+                                  ? const Icon(
+                                      Icons.check,
+                                      size: 11,
+                                      color: Colors.white,
+                                    )
+                                  : null,
+                            ),
+                            const SizedBox(width: 6),
+                            Text(
+                              palette.label,
+                              style: theme.textTheme.labelMedium?.copyWith(
+                                fontWeight: selected
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: selected
+                                    ? swatchColor
+                                    : colorScheme.onSurface,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }).toList(),
+                ),
               ],
             ),
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        // ---- Calendar ----
+        // ---- 2. Calendar ----
         const _SectionHeader(
           icon: Icons.calendar_month_outlined,
           title: 'Calendar',
         ),
-        const SizedBox(height: 4),
-        Text(
-          'Choose whether to use this app\'s built-in calendar or open an external calendar app.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Group 1: This App
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 6),
-          child: Text(
-            'IN THIS APP',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
+        const SizedBox(height: 8),
         Card(
           margin: EdgeInsets.zero,
           elevation: 0,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: settings.calendarMode == CalendarAppMode.inAppOnly
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-            ),
-          ),
-          child: _CalendarOptionTile(
-            icon: Icons.calendar_view_month_outlined,
-            title: 'In-App Calendar',
-            subtitle:
-                'Track deadlines using only Assignment Tracker\'s built-in Calendar tab.',
-            selected: settings.calendarMode == CalendarAppMode.inAppOnly,
-            onTap: () {
-              onSettingsChanged(
-                settings.copyWith(calendarMode: CalendarAppMode.inAppOnly),
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(height: 14),
-
-        // Group 2: External Calendar Apps
-        Padding(
-          padding: const EdgeInsets.only(left: 4, bottom: 6),
-          child: Text(
-            'EXTERNAL CALENDAR APP',
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.bold,
-              letterSpacing: 0.8,
-              color: colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(
-              color: settings.calendarMode != CalendarAppMode.inAppOnly
-                  ? colorScheme.primary
-                  : colorScheme.outlineVariant,
-            ),
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: colorScheme.outlineVariant),
           ),
           child: Column(
             children: [
               _CalendarOptionTile(
+                icon: Icons.calendar_view_month_outlined,
+                title: 'In-App Calendar',
+                subtitle: 'Keep deadlines inside this app\'s Calendar tab.',
+                selected: settings.calendarMode == CalendarAppMode.inAppOnly,
+                onTap: () {
+                  onSettingsChanged(
+                    settings.copyWith(calendarMode: CalendarAppMode.inAppOnly),
+                  );
+                },
+              ),
+              const Divider(height: 1),
+              _CalendarOptionTile(
                 icon: Icons.phone_android_outlined,
                 title: 'Default Android Calendar',
-                subtitle:
-                    'Opens your phone\'s default Android Calendar app when adding a deadline.',
+                subtitle: 'Open your phone\'s default Calendar app.',
                 selected:
                     settings.calendarMode == CalendarAppMode.defaultAndroid,
                 onTap: () {
@@ -459,8 +505,7 @@ class SettingsScreen extends StatelessWidget {
               _CalendarOptionTile(
                 icon: Icons.open_in_new_outlined,
                 title: 'Ask Every Time',
-                subtitle:
-                    'Opens Android\'s app chooser so you can pick Google Calendar or another calendar app each time.',
+                subtitle: 'Choose Google Calendar or any app each time.',
                 selected: settings.calendarMode == CalendarAppMode.askEveryTime,
                 onTap: () {
                   onSettingsChanged(
@@ -474,9 +519,9 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        // ---- Notifications ----
+        // ---- 3. Notifications ----
         const _SectionHeader(
           icon: Icons.notifications_active_outlined,
           title: 'Notifications',
@@ -491,12 +536,12 @@ class SettingsScreen extends StatelessWidget {
           },
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        // ---- Home Screen Widget ----
+        // ---- 4. Home Widget & Data ----
         const _SectionHeader(
-          icon: Icons.widgets_outlined,
-          title: 'Home Screen Widget',
+          icon: Icons.folder_copy_outlined,
+          title: 'Widget & Data',
         ),
         const SizedBox(height: 8),
         Card(
@@ -504,68 +549,44 @@ class SettingsScreen extends StatelessWidget {
           elevation: 0,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
-            side: BorderSide(color: colorScheme.outlineVariant),
-          ),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: colorScheme.primaryContainer,
-              child: Icon(
-                Icons.dashboard_customize_outlined,
-                size: 20,
-                color: colorScheme.onPrimaryContainer,
-              ),
-            ),
-            title: const Text(
-              'Customize Home Widget',
-              style: TextStyle(fontWeight: FontWeight.w600),
-            ),
-            subtitle: Text(
-              '${settings.widgetConfig.title} • ${settings.widgetConfig.summary}',
-              maxLines: 2,
-              overflow: TextOverflow.ellipsis,
-            ),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: () {
-              Navigator.of(context).push(
-                MaterialPageRoute<void>(
-                  builder: (_) => WidgetCustomizerScreen(
-                    settings: settings,
-                    assignments: assignments,
-                    tags: tags,
-                    onSettingsChanged: onSettingsChanged,
-                  ),
-                ),
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(height: 24),
-
-        // ---- Backup & Restore ----
-        const _SectionHeader(
-          icon: Icons.backup_outlined,
-          title: 'Backup & Restore',
-        ),
-        const SizedBox(height: 4),
-        Text(
-          'Export your assignments, subtasks, and subject tags to a JSON file so you never lose data when switching phones.',
-          style: theme.textTheme.bodySmall?.copyWith(
-            color: colorScheme.onSurfaceVariant,
-          ),
-        ),
-        const SizedBox(height: 8),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             side: BorderSide(color: colorScheme.outlineVariant),
           ),
           child: Column(
             children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: colorScheme.primaryContainer,
+                  child: Icon(
+                    Icons.dashboard_customize_outlined,
+                    size: 20,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                title: const Text(
+                  'Customize Home Widget',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  '${settings.widgetConfig.title} • ${settings.widgetConfig.summary}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: () {
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => WidgetCustomizerScreen(
+                        settings: settings,
+                        assignments: assignments,
+                        tags: tags,
+                        onSettingsChanged: onSettingsChanged,
+                      ),
+                    ),
+                  );
+                },
+              ),
+              const Divider(height: 1),
               ListTile(
                 leading: CircleAvatar(
                   backgroundColor: colorScheme.primaryContainer,
@@ -600,7 +621,7 @@ class SettingsScreen extends StatelessWidget {
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
                 subtitle: const Text(
-                  'Import assignments, subtasks & subjects from a JSON file',
+                  'Import assignments, subtasks & subjects',
                 ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: onImportBackup,
@@ -609,9 +630,9 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
 
-        const SizedBox(height: 24),
+        const SizedBox(height: 22),
 
-        // ---- Help & About ----
+        // ---- 5. Help & About ----
         const _SectionHeader(
           icon: Icons.help_outline,
           title: 'Help & About',
@@ -622,7 +643,7 @@ class SettingsScreen extends StatelessWidget {
           elevation: 0,
           clipBehavior: Clip.antiAlias,
           shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(16),
+            borderRadius: BorderRadius.circular(20),
             side: BorderSide(color: colorScheme.outlineVariant),
           ),
           child: Column(
@@ -640,9 +661,7 @@ class SettingsScreen extends StatelessWidget {
                   'How to Use',
                   style: TextStyle(fontWeight: FontWeight.w600),
                 ),
-                subtitle: const Text(
-                  'Step-by-step guide to adding assignments, tags, and calendar options',
-                ),
+                subtitle: const Text('Quick guide to all features'),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: () => _showHowToUseSheet(context),
               ),
@@ -668,6 +687,124 @@ class SettingsScreen extends StatelessWidget {
           ),
         ),
       ],
+    );
+  }
+}
+
+class _SettingsOverviewCard extends StatelessWidget {
+  final AppSettings settings;
+
+  const _SettingsOverviewCard({required this.settings});
+
+  String _shortTheme() {
+    final mode = switch (settings.themeMode) {
+      ThemeMode.light => 'Light',
+      ThemeMode.dark => 'Dark',
+      ThemeMode.system => 'Auto',
+    };
+    return '$mode • ${settings.colorTheme.label}';
+  }
+
+  String _shortCalendar() {
+    switch (settings.calendarMode) {
+      case CalendarAppMode.inAppOnly:
+        return 'In-App';
+      case CalendarAppMode.defaultAndroid:
+        return 'Android';
+      case CalendarAppMode.askEveryTime:
+        return 'Ask';
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    final notif = settings.notificationSettings;
+
+    return Card(
+      margin: EdgeInsets.zero,
+      elevation: 0,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(20),
+        side: BorderSide(color: colorScheme.outlineVariant),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+        child: Row(
+          children: [
+            _OverviewItem(
+              icon: Icons.palette_outlined,
+              label: 'Theme',
+              value: _shortTheme(),
+            ),
+            Container(
+              width: 1,
+              height: 30,
+              color: colorScheme.outlineVariant,
+            ),
+            _OverviewItem(
+              icon: Icons.calendar_today_outlined,
+              label: 'Calendar',
+              value: _shortCalendar(),
+            ),
+            Container(
+              width: 1,
+              height: 30,
+              color: colorScheme.outlineVariant,
+            ),
+            _OverviewItem(
+              icon: notif.enabled
+                  ? Icons.notifications_active_outlined
+                  : Icons.notifications_off_outlined,
+              label: 'Reminders',
+              value: notif.enabled ? notif.formattedTime : 'Off',
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _OverviewItem extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String value;
+
+  const _OverviewItem({
+    required this.icon,
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
+    return Expanded(
+      child: Column(
+        children: [
+          Icon(icon, size: 18, color: colorScheme.primary),
+          const SizedBox(height: 4),
+          Text(
+            label,
+            style: theme.textTheme.labelSmall?.copyWith(
+              color: colorScheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 2),
+          Text(
+            value,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.center,
+            style: theme.textTheme.labelMedium?.copyWith(
+              fontWeight: FontWeight.w700,
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

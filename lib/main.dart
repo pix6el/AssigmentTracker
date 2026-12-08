@@ -1,3 +1,5 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -56,8 +58,8 @@ class _AssignmentTrackerAppState extends State<AssignmentTrackerApp> {
       title: 'Assignment Tracker',
       debugShowCheckedModeBanner: false,
       themeMode: _settings.themeMode,
-      theme: AppTheme.light(),
-      darkTheme: AppTheme.dark(),
+      theme: AppTheme.light(_settings.colorTheme),
+      darkTheme: AppTheme.dark(_settings.colorTheme),
       home: HomeShell(
         settings: _settings,
         onSettingsChanged: _updateSettings,
@@ -634,6 +636,7 @@ class _HomeShellState extends State<HomeShell> {
     final titles = ['Assignments', 'Calendar', 'Subjects', 'Settings'];
 
     return Scaffold(
+      extendBody: true,
       appBar: AppBar(
         titleSpacing: 16,
         title: Row(
@@ -660,20 +663,24 @@ class _HomeShellState extends State<HomeShell> {
               child: Container(
                 padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                 decoration: BoxDecoration(
-                  color: AppColors.teal.withValues(alpha: 0.14),
+                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
                   borderRadius: BorderRadius.circular(20),
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(Icons.offline_pin_rounded, size: 15, color: AppColors.teal),
-                    SizedBox(width: 4),
+                    Icon(
+                      Icons.offline_pin_rounded,
+                      size: 15,
+                      color: Theme.of(context).colorScheme.primary,
+                    ),
+                    const SizedBox(width: 4),
                     Text(
                       'Offline',
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
-                        color: AppColors.teal,
+                        color: Theme.of(context).colorScheme.primary,
                       ),
                     ),
                   ],
@@ -698,6 +705,7 @@ class _HomeShellState extends State<HomeShell> {
                   onToggleSubtask: _handleToggleSubtask,
                   onSyncToCalendar: _handleSyncToCalendar,
                   isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
+                  colorTheme: widget.settings.colorTheme,
                 ),
                 CalendarScreen(
                   assignments: _assignments,
@@ -730,37 +738,80 @@ class _HomeShellState extends State<HomeShell> {
               ],
             ),
       floatingActionButton: _buildFab(),
-      bottomNavigationBar: Container(
-        decoration: BoxDecoration(
-          border: Border(
-            top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+      bottomNavigationBar: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          child: Builder(
+            builder: (context) {
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final colorScheme = Theme.of(context).colorScheme;
+              return Container(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(28),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.12),
+                      blurRadius: 24,
+                      offset: const Offset(0, 8),
+                    ),
+                  ],
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(28),
+                  child: BackdropFilter(
+                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: (isDark
+                                ? const Color(0xFF141414)
+                                : Colors.white)
+                            .withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(28),
+                        border: Border.all(
+                          color: isDark
+                              ? Colors.white.withValues(alpha: 0.12)
+                              : colorScheme.outlineVariant
+                                  .withValues(alpha: 0.7),
+                        ),
+                      ),
+                      child: NavigationBar(
+                        height: 64,
+                        backgroundColor: Colors.transparent,
+                        surfaceTintColor: Colors.transparent,
+                        elevation: 0,
+                        selectedIndex: _currentIndex,
+                        onDestinationSelected: (index) =>
+                            setState(() => _currentIndex = index),
+                        destinations: const [
+                          NavigationDestination(
+                            icon: Icon(Icons.assignment_outlined),
+                            selectedIcon: Icon(Icons.assignment),
+                            label: 'Assignments',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.calendar_month_outlined),
+                            selectedIcon: Icon(Icons.calendar_month),
+                            label: 'Calendar',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.label_outline),
+                            selectedIcon: Icon(Icons.label),
+                            label: 'Subjects',
+                          ),
+                          NavigationDestination(
+                            icon: Icon(Icons.settings_outlined),
+                            selectedIcon: Icon(Icons.settings),
+                            label: 'Settings',
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              );
+            },
           ),
-        ),
-        child: NavigationBar(
-        selectedIndex: _currentIndex,
-        onDestinationSelected: (index) => setState(() => _currentIndex = index),
-        destinations: const [
-          NavigationDestination(
-            icon: Icon(Icons.assignment_outlined),
-            selectedIcon: Icon(Icons.assignment),
-            label: 'Assignments',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.calendar_month_outlined),
-            selectedIcon: Icon(Icons.calendar_month),
-            label: 'Calendar',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.label_outline),
-            selectedIcon: Icon(Icons.label),
-            label: 'Subjects',
-          ),
-          NavigationDestination(
-            icon: Icon(Icons.settings_outlined),
-            selectedIcon: Icon(Icons.settings),
-            label: 'Settings',
-          ),
-        ],
         ),
       ),
     );
