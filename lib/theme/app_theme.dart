@@ -87,12 +87,15 @@ class AppTheme {
     final radius16 = BorderRadius.circular(16);
     final radius20 = BorderRadius.circular(20);
 
-    final textTheme = (isDark ? Typography.whiteMountainView : Typography.blackMountainView)
-        .apply(
-          bodyColor: scheme.onSurface,
-          displayColor: scheme.onSurface,
-        )
-        .copyWith();
+    final baseTheme = ThemeData(
+      useMaterial3: true,
+      brightness: brightness,
+      colorScheme: scheme,
+    );
+    final textTheme = baseTheme.textTheme.apply(
+      bodyColor: scheme.onSurface,
+      displayColor: scheme.onSurface,
+    );
 
     return ThemeData(
       useMaterial3: true,
@@ -146,6 +149,8 @@ class AppTheme {
       inputDecorationTheme: InputDecorationTheme(
         filled: true,
         fillColor: cardColor,
+        hintStyle: TextStyle(color: scheme.onSurfaceVariant),
+        labelStyle: TextStyle(color: scheme.onSurfaceVariant),
         contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
         border: OutlineInputBorder(
           borderRadius: radius16,
@@ -165,7 +170,14 @@ class AppTheme {
         side: BorderSide(color: scheme.outlineVariant),
         backgroundColor: cardColor,
         selectedColor: scheme.primary.withValues(alpha: 0.15),
-        labelStyle: const TextStyle(fontWeight: FontWeight.w600),
+        labelStyle: TextStyle(
+          fontWeight: FontWeight.w600,
+          color: scheme.onSurface,
+        ),
+        secondaryLabelStyle: TextStyle(
+          fontWeight: FontWeight.w700,
+          color: scheme.primary,
+        ),
         showCheckmark: false,
       ),
       filledButtonTheme: FilledButtonThemeData(
@@ -178,6 +190,7 @@ class AppTheme {
       outlinedButtonTheme: OutlinedButtonThemeData(
         style: OutlinedButton.styleFrom(
           minimumSize: const Size(0, 46),
+          foregroundColor: scheme.onSurface,
           shape: RoundedRectangleBorder(borderRadius: radius16),
           side: BorderSide(color: scheme.outlineVariant),
         ),
@@ -185,6 +198,7 @@ class AppTheme {
       segmentedButtonTheme: SegmentedButtonThemeData(
         style: SegmentedButton.styleFrom(
           shape: RoundedRectangleBorder(borderRadius: radius16),
+          foregroundColor: scheme.onSurface,
           selectedBackgroundColor: scheme.primary.withValues(alpha: 0.15),
           selectedForegroundColor: scheme.primary,
           side: BorderSide(color: scheme.outlineVariant),

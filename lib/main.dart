@@ -641,14 +641,21 @@ class _HomeShellState extends State<HomeShell> {
         titleSpacing: 16,
         title: Row(
           children: [
-            ClipRRect(
-              borderRadius: BorderRadius.circular(10),
-              child: Image.asset(
-                'assets/images/app_logo.png',
-                width: 34,
-                height: 34,
-                fit: BoxFit.cover,
-                errorBuilder: (_, _, _) => const SizedBox(width: 34),
+            Tooltip(
+              message: 'How to Use',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(10),
+                onTap: () => SettingsScreen.showHowToUseSheet(context),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: Image.asset(
+                    'assets/images/app_logo.png',
+                    width: 34,
+                    height: 34,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, _, _) => const SizedBox(width: 34),
+                  ),
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -741,68 +748,87 @@ class _HomeShellState extends State<HomeShell> {
       bottomNavigationBar: SafeArea(
         top: false,
         child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
           child: Builder(
             builder: (context) {
               final isDark = Theme.of(context).brightness == Brightness.dark;
-              final colorScheme = Theme.of(context).colorScheme;
               return Container(
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(30),
                   boxShadow: [
                     BoxShadow(
-                      color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.12),
-                      blurRadius: 24,
-                      offset: const Offset(0, 8),
+                      color: Colors.black.withValues(alpha: isDark ? 0.45 : 0.12),
+                      blurRadius: 20,
+                      blurStyle: BlurStyle.outer,
                     ),
                   ],
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(28),
+                  borderRadius: BorderRadius.circular(30),
                   child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                    filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),
                     child: Container(
                       decoration: BoxDecoration(
-                        color: (isDark
-                                ? const Color(0xFF141414)
-                                : Colors.white)
-                            .withValues(alpha: 0.72),
-                        borderRadius: BorderRadius.circular(28),
+                        gradient: LinearGradient(
+                          begin: Alignment.topLeft,
+                          end: Alignment.bottomRight,
+                          colors: isDark
+                              ? [
+                                  Colors.white.withValues(alpha: 0.12),
+                                  Colors.white.withValues(alpha: 0.05),
+                                ]
+                              : [
+                                  Colors.white.withValues(alpha: 0.48),
+                                  Colors.white.withValues(alpha: 0.26),
+                                ],
+                        ),
+                        borderRadius: BorderRadius.circular(30),
                         border: Border.all(
                           color: isDark
-                              ? Colors.white.withValues(alpha: 0.12)
-                              : colorScheme.outlineVariant
-                                  .withValues(alpha: 0.7),
+                              ? Colors.white.withValues(alpha: 0.18)
+                              : Colors.white.withValues(alpha: 0.75),
+                          width: 1.2,
                         ),
                       ),
                       child: NavigationBar(
-                        height: 64,
+                        height: 58,
                         backgroundColor: Colors.transparent,
                         surfaceTintColor: Colors.transparent,
+                        shadowColor: Colors.transparent,
                         elevation: 0,
+                        labelBehavior:
+                            NavigationDestinationLabelBehavior.alwaysHide,
                         selectedIndex: _currentIndex,
                         onDestinationSelected: (index) =>
                             setState(() => _currentIndex = index),
                         destinations: const [
                           NavigationDestination(
-                            icon: Icon(Icons.assignment_outlined),
-                            selectedIcon: Icon(Icons.assignment),
+                            icon: Icon(Icons.assignment_outlined, size: 25),
+                            selectedIcon:
+                                Icon(Icons.assignment_rounded, size: 25),
                             label: 'Assignments',
+                            tooltip: 'Assignments',
                           ),
                           NavigationDestination(
-                            icon: Icon(Icons.calendar_month_outlined),
-                            selectedIcon: Icon(Icons.calendar_month),
+                            icon: Icon(Icons.calendar_month_outlined, size: 25),
+                            selectedIcon:
+                                Icon(Icons.calendar_month_rounded, size: 25),
                             label: 'Calendar',
+                            tooltip: 'Calendar',
                           ),
                           NavigationDestination(
-                            icon: Icon(Icons.label_outline),
-                            selectedIcon: Icon(Icons.label),
+                            icon: Icon(Icons.menu_book_outlined, size: 25),
+                            selectedIcon:
+                                Icon(Icons.menu_book_rounded, size: 25),
                             label: 'Subjects',
+                            tooltip: 'Subjects',
                           ),
                           NavigationDestination(
-                            icon: Icon(Icons.settings_outlined),
-                            selectedIcon: Icon(Icons.settings),
+                            icon: Icon(Icons.settings_outlined, size: 25),
+                            selectedIcon:
+                                Icon(Icons.settings_rounded, size: 25),
                             label: 'Settings',
+                            tooltip: 'Settings',
                           ),
                         ],
                       ),

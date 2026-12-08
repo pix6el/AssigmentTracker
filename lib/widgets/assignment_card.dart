@@ -340,50 +340,6 @@ class _AssignmentCardState extends State<AssignmentCard> {
                             ),
                           ),
                         ),
-                        InkWell(
-                          onTap: widget.onSyncToCalendar,
-                          borderRadius: BorderRadius.circular(20),
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: assignment.calendarEventId != null
-                                  ? Colors.teal.withValues(alpha: 0.12)
-                                  : colorScheme.surfaceContainerHighest,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  assignment.calendarEventId != null
-                                      ? Icons.event_available
-                                      : Icons.calendar_month_outlined,
-                                  size: 13,
-                                  color: assignment.calendarEventId != null
-                                      ? Colors.teal
-                                      : colorScheme.onSurfaceVariant,
-                                ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  widget.isInAppCalendarOnly
-                                      ? 'In-App Calendar'
-                                      : (assignment.calendarEventId != null
-                                          ? 'In Calendar'
-                                          : 'Add to Calendar'),
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color: assignment.calendarEventId != null
-                                        ? Colors.teal
-                                        : colorScheme.onSurfaceVariant,
-                                    fontWeight: FontWeight.w500,
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
                       ],
                     ),
                     // Subtasks progress bar + expandable mini-checklist

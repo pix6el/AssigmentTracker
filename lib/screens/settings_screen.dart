@@ -36,7 +36,7 @@ class SettingsScreen extends StatelessWidget {
     }
   }
 
-  void _showHowToUseSheet(BuildContext context) {
+  static void showHowToUseSheet(BuildContext context) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
@@ -663,7 +663,7 @@ class SettingsScreen extends StatelessWidget {
                 ),
                 subtitle: const Text('Quick guide to all features'),
                 trailing: const Icon(Icons.chevron_right),
-                onTap: () => _showHowToUseSheet(context),
+                onTap: () => SettingsScreen.showHowToUseSheet(context),
               ),
               const Divider(height: 1),
               ListTile(
