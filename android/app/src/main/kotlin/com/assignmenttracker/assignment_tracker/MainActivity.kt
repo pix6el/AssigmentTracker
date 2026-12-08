@@ -1,14 +1,17 @@
 package com.assignmenttracker.assignment_tracker
 
 import android.Manifest
+import android.app.Activity
 import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.ContentUris
 import android.content.ContentValues
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.os.Build
 import android.provider.CalendarContract
+import android.provider.OpenableColumns
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
 import io.flutter.plugin.common.MethodCall
@@ -20,14 +23,20 @@ class MainActivity : FlutterActivity() {
         private const val CHANNEL = "com.assignmenttracker/calendar"
         private const val WIDGET_CHANNEL = "com.assignmenttracker/widget"
         private const val NOTIFICATION_CHANNEL = "com.assignmenttracker/notifications"
+        private const val BACKUP_CHANNEL = "com.assignmenttracker/backup"
         private const val CALENDAR_PERMISSION_REQUEST_CODE = 1042
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1043
+        private const val BACKUP_EXPORT_REQUEST_CODE = 1044
+        private const val BACKUP_IMPORT_REQUEST_CODE = 1045
     }
 
     private var pendingCall: MethodCall? = null
     private var pendingResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
     private var pendingTestNotification: Boolean = false
+    private var pendingBackupResult: MethodChannel.Result? = null
+    private var pendingBackupContent: String? = null
+    private var pendingBackupFileName: String? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -62,6 +71,138 @@ class MainActivity : FlutterActivity() {
                     else -> result.notImplemented()
                 }
             }
+
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, BACKUP_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "saveBackupFile" -> handleSaveBackupFile(call, result)
+                    "pickBackupFile" -> handlePickBackupFile(result)
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun handleSaveBackupFile(call: MethodCall, result: MethodChannel.Result) {
+        if (pendingBackupResult != null) {
+            result.error("BACKUP_BUSY", "Another backup operation is already in progress.", null)
+            return
+        }
+        val fileName = call.argument<String>("fileName") ?: "assignment_tracker_backup.json"
+        val content = call.argument<String>("content") ?: "{}"
+        try {
+            pendingBackupResult = result
+            pendingBackupContent = content
+            pendingBackupFileName = fileName
+            val intent = Intent(Intent.ACTION_CREATE_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "application/json"
+                putExtra(Intent.EXTRA_TITLE, fileName)
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, BACKUP_EXPORT_REQUEST_CODE)
+        } catch (e: Exception) {
+            pendingBackupResult = null
+            pendingBackupContent = null
+            pendingBackupFileName = null
+            result.error("BACKUP_EXPORT_ERROR", e.message ?: "Could not open save dialog", null)
+        }
+    }
+
+    private fun handlePickBackupFile(result: MethodChannel.Result) {
+        if (pendingBackupResult != null) {
+            result.error("BACKUP_BUSY", "Another backup operation is already in progress.", null)
+            return
+        }
+        try {
+            pendingBackupResult = result
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                addCategory(Intent.CATEGORY_OPENABLE)
+                type = "*/*"
+                putExtra(
+                    Intent.EXTRA_MIME_TYPES,
+                    arrayOf("application/json", "text/plain", "application/octet-stream")
+                )
+            }
+            @Suppress("DEPRECATION")
+            startActivityForResult(intent, BACKUP_IMPORT_REQUEST_CODE)
+        } catch (e: Exception) {
+            pendingBackupResult = null
+            result.error("BACKUP_IMPORT_ERROR", e.message ?: "Could not open file picker", null)
+        }
+    }
+
+    private fun resolveDisplayName(uri: Uri): String? {
+        return try {
+            contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+                ?.use { cursor ->
+                    if (cursor.moveToFirst()) {
+                        val idx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
+                        if (idx >= 0) cursor.getString(idx) else null
+                    } else null
+                }
+        } catch (_: Exception) {
+            null
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        if (requestCode == BACKUP_EXPORT_REQUEST_CODE) {
+            val result = pendingBackupResult
+            val content = pendingBackupContent
+            val fallbackName = pendingBackupFileName
+            pendingBackupResult = null
+            pendingBackupContent = null
+            pendingBackupFileName = null
+
+            if (result == null) return
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null || content == null) {
+                result.success(mapOf("status" to "cancelled"))
+                return
+            }
+            try {
+                contentResolver.openOutputStream(uri, "wt")?.use { out ->
+                    out.write(content.toByteArray(Charsets.UTF_8))
+                    out.flush()
+                } ?: throw IllegalStateException("Unable to open output stream for selected file.")
+                val savedName = resolveDisplayName(uri) ?: fallbackName ?: "backup.json"
+                result.success(mapOf("status" to "saved", "fileName" to savedName))
+            } catch (e: Exception) {
+                result.error("BACKUP_WRITE_ERROR", e.message ?: "Failed to write backup file", null)
+            }
+            return
+        }
+
+        if (requestCode == BACKUP_IMPORT_REQUEST_CODE) {
+            val result = pendingBackupResult
+            pendingBackupResult = null
+
+            if (result == null) return
+            val uri = data?.data
+            if (resultCode != Activity.RESULT_OK || uri == null) {
+                result.success(mapOf("status" to "cancelled"))
+                return
+            }
+            try {
+                val content = contentResolver.openInputStream(uri)?.bufferedReader(Charsets.UTF_8)?.use {
+                    it.readText()
+                } ?: throw IllegalStateException("Unable to open selected file.")
+                val pickedName = resolveDisplayName(uri) ?: "backup.json"
+                result.success(
+                    mapOf(
+                        "status" to "loaded",
+                        "content" to content,
+                        "fileName" to pickedName
+                    )
+                )
+            } catch (e: Exception) {
+                result.error("BACKUP_READ_ERROR", e.message ?: "Failed to read backup file", null)
+            }
+            return
+        }
+
+        super.onActivityResult(requestCode, resultCode, data)
     }
 
     private fun hasNotificationPermission(): Boolean {

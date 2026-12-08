@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import 'data/database_helper.dart';
 import 'models/app_settings.dart';
@@ -8,9 +9,11 @@ import 'screens/assignments_screen.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tags_screen.dart';
+import 'services/backup_service.dart';
 import 'services/calendar_service.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_service.dart';
+import 'theme/app_theme.dart';
 import 'widgets/assignment_form_sheet.dart';
 import 'widgets/tag_editor_dialog.dart';
 
@@ -53,19 +56,12 @@ class _AssignmentTrackerAppState extends State<AssignmentTrackerApp> {
       title: 'Assignment Tracker',
       debugShowCheckedModeBanner: false,
       themeMode: _settings.themeMode,
-      theme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF3F51B5),
-        brightness: Brightness.light,
-      ),
-      darkTheme: ThemeData(
-        useMaterial3: true,
-        colorSchemeSeed: const Color(0xFF3F51B5),
-        brightness: Brightness.dark,
-      ),
+      theme: AppTheme.light(),
+      darkTheme: AppTheme.dark(),
       home: HomeShell(
         settings: _settings,
         onSettingsChanged: _updateSettings,
+        onReloadSettings: _loadSettings,
       ),
     );
   }
@@ -74,11 +70,13 @@ class _AssignmentTrackerAppState extends State<AssignmentTrackerApp> {
 class HomeShell extends StatefulWidget {
   final AppSettings settings;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final Future<void> Function() onReloadSettings;
 
   const HomeShell({
     super.key,
     required this.settings,
     required this.onSettingsChanged,
+    required this.onReloadSettings,
   });
 
   @override
@@ -392,6 +390,200 @@ class _HomeShellState extends State<HomeShell> {
     _showSnack('Deleted "${assignment.title}"');
   }
 
+  Future<void> _handleExportBackup() async {
+    final result = await BackupService.instance.exportToFile(
+      tags: _tags,
+      assignments: _assignments,
+      settings: widget.settings,
+    );
+    if (!mounted) return;
+    switch (result.status) {
+      case BackupFileStatus.success:
+        _showSnack('Backup saved as "${result.fileName}"');
+        break;
+      case BackupFileStatus.cancelled:
+        break;
+      case BackupFileStatus.error:
+        _showSnack(result.errorMessage ?? 'Could not export backup.');
+        break;
+    }
+  }
+
+  Future<void> _handleImportBackup() async {
+    final pickResult = await BackupService.instance.pickBackupFile();
+    if (!mounted) return;
+    if (pickResult.status == BackupFileStatus.cancelled) return;
+    if (pickResult.status == BackupFileStatus.error ||
+        pickResult.content == null) {
+      _showSnack(pickResult.errorMessage ?? 'Could not read backup file.');
+      return;
+    }
+
+    final BackupData backup;
+    try {
+      backup = BackupData.fromJsonString(pickResult.content!);
+    } on FormatException catch (e) {
+      _showSnack(e.message);
+      return;
+    } catch (_) {
+      _showSnack('Invalid backup file.');
+      return;
+    }
+
+    var selectedMode = RestoreMode.merge;
+    var restoreSettings = false;
+    final dateLabel = DateFormat('MMM d, y • h:mm a').format(backup.exportedAt);
+
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final theme = Theme.of(context);
+        final colorScheme = theme.colorScheme;
+        return StatefulBuilder(
+          builder: (context, setDialogState) => AlertDialog(
+            title: const Text('Restore Backup'),
+            content: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  if (pickResult.fileName != null)
+                    Text(
+                      pickResult.fileName!,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  Text(
+                    'Exported $dateLabel',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: colorScheme.surfaceContainerHighest.withValues(
+                        alpha: 0.6,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Text(
+                      '${backup.assignments.length} assignment${backup.assignments.length == 1 ? '' : 's'}'
+                      '${backup.totalSubtasks > 0 ? ' (${backup.totalSubtasks} subtask${backup.totalSubtasks == 1 ? '' : 's'})' : ''}'
+                      ' • ${backup.tags.length} subject${backup.tags.length == 1 ? '' : 's'}',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  Text(
+                    'Restore Mode',
+                    style: theme.textTheme.labelLarge?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: SegmentedButton<RestoreMode>(
+                      showSelectedIcon: false,
+                      segments: const [
+                        ButtonSegment<RestoreMode>(
+                          value: RestoreMode.merge,
+                          label: Text('Merge'),
+                        ),
+                        ButtonSegment<RestoreMode>(
+                          value: RestoreMode.replace,
+                          label: Text('Replace All'),
+                        ),
+                      ],
+                      selected: {selectedMode},
+                      onSelectionChanged: (sel) {
+                        if (sel.isNotEmpty) {
+                          setDialogState(() => selectedMode = sel.first);
+                        }
+                      },
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  Text(
+                    selectedMode == RestoreMode.merge
+                        ? 'Keeps your current assignments and adds missing ones from the backup (exact duplicates are skipped).'
+                        : 'Deletes all current assignments and subjects on this device and replaces them with the backup.',
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      color: selectedMode == RestoreMode.replace
+                          ? colorScheme.error
+                          : colorScheme.onSurfaceVariant,
+                    ),
+                  ),
+                  if (backup.settings != null) ...[
+                    const SizedBox(height: 8),
+                    CheckboxListTile(
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      title: const Text('Also restore app settings'),
+                      subtitle: const Text(
+                        'Theme, calendar mode, widget & notifications',
+                      ),
+                      value: restoreSettings,
+                      onChanged: (v) {
+                        setDialogState(() => restoreSettings = v ?? false);
+                      },
+                    ),
+                  ],
+                ],
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(context).pop(false),
+                child: const Text('Cancel'),
+              ),
+              FilledButton(
+                style: selectedMode == RestoreMode.replace
+                    ? FilledButton.styleFrom(
+                        backgroundColor: colorScheme.error,
+                        foregroundColor: colorScheme.onError,
+                      )
+                    : null,
+                onPressed: () => Navigator.of(context).pop(true),
+                child: Text(
+                  selectedMode == RestoreMode.replace
+                      ? 'Replace All'
+                      : 'Restore',
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+
+    if (confirmed != true || !mounted) return;
+
+    final summary = await _db.restoreFromBackup(
+      backup,
+      mode: selectedMode,
+      restoreSettings: restoreSettings,
+    );
+    if (summary.settingsRestored) {
+      await widget.onReloadSettings();
+    }
+    await _loadData();
+
+    final skippedNote = summary.duplicatesSkipped > 0
+        ? ' (${summary.duplicatesSkipped} duplicate${summary.duplicatesSkipped == 1 ? '' : 's'} skipped)'
+        : '';
+    _showSnack(
+      'Restored ${summary.assignmentsImported} assignment${summary.assignmentsImported == 1 ? '' : 's'} '
+      'and ${summary.tagsAdded} subject${summary.tagsAdded == 1 ? '' : 's'}$skippedNote',
+    );
+  }
+
   Future<void> _handleSyncToCalendar(Assignment assignment) async {
     if (widget.settings.isInAppCalendarOnly) {
       setState(() {
@@ -443,22 +635,49 @@ class _HomeShellState extends State<HomeShell> {
 
     return Scaffold(
       appBar: AppBar(
-        title: Text(
-          titles[_currentIndex],
-          style: const TextStyle(fontWeight: FontWeight.bold),
+        titleSpacing: 16,
+        title: Row(
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: Image.asset(
+                'assets/images/app_logo.png',
+                width: 34,
+                height: 34,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => const SizedBox(width: 34),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Text(titles[_currentIndex]),
+          ],
         ),
         actions: [
           Padding(
-            padding: const EdgeInsets.only(right: 12),
+            padding: const EdgeInsets.only(right: 16),
             child: Tooltip(
               message: '100% Offline — stored locally on your device',
-              child: Chip(
-                avatar: const Icon(Icons.offline_pin_outlined, size: 16),
-                label: const Text('Offline'),
-                visualDensity: VisualDensity.compact,
-                side: BorderSide.none,
-                backgroundColor:
-                    Theme.of(context).colorScheme.surfaceContainerHighest,
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: AppColors.teal.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(20),
+                ),
+                child: const Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Icon(Icons.offline_pin_rounded, size: 15, color: AppColors.teal),
+                    SizedBox(width: 4),
+                    Text(
+                      'Offline',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.teal,
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
           ),
@@ -505,11 +724,19 @@ class _HomeShellState extends State<HomeShell> {
                   assignments: _assignments,
                   tags: _tags,
                   onSettingsChanged: widget.onSettingsChanged,
+                  onExportBackup: _handleExportBackup,
+                  onImportBackup: _handleImportBackup,
                 ),
               ],
             ),
       floatingActionButton: _buildFab(),
-      bottomNavigationBar: NavigationBar(
+      bottomNavigationBar: Container(
+        decoration: BoxDecoration(
+          border: Border(
+            top: BorderSide(color: Theme.of(context).colorScheme.outlineVariant),
+          ),
+        ),
+        child: NavigationBar(
         selectedIndex: _currentIndex,
         onDestinationSelected: (index) => setState(() => _currentIndex = index),
         destinations: const [
@@ -534,6 +761,7 @@ class _HomeShellState extends State<HomeShell> {
             label: 'Settings',
           ),
         ],
+        ),
       ),
     );
   }

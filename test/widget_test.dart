@@ -9,6 +9,7 @@ import 'package:assignment_tracker/models/widget_config.dart';
 import 'package:assignment_tracker/screens/assignments_screen.dart';
 import 'package:assignment_tracker/screens/settings_screen.dart';
 import 'package:assignment_tracker/screens/widget_customizer_screen.dart';
+import 'package:assignment_tracker/services/backup_service.dart';
 import 'package:assignment_tracker/services/home_widget_service.dart';
 import 'package:assignment_tracker/services/notification_service.dart';
 
@@ -378,6 +379,11 @@ void main() {
     int? deletedId;
     int? toggledSubtaskIndex;
 
+    // Use a phone-sized tall viewport so the dashboard header + cards fit.
+    tester.view.physicalSize = const Size(1080, 2400);
+    tester.view.devicePixelRatio = 2.0;
+    addTearDown(tester.view.reset);
+
     await tester.pumpWidget(
       MaterialApp(
         home: Scaffold(
@@ -437,5 +443,127 @@ void main() {
     await tester.drag(find.text('Low Priority Reading'), const Offset(-500, 0));
     await tester.pumpAndSettle();
     expect(deletedId, 1);
+  });
+
+  test('BackupData round-trips tags, assignments, subtasks, and settings', () {
+    final exportedAt = DateTime(2026, 12, 8, 16, 0);
+    final deadline = DateTime(2026, 12, 15, 23, 59);
+    final createdAt = DateTime(2026, 12, 1, 10, 0);
+
+    final original = BackupData(
+      exportedAt: exportedAt,
+      tags: const [
+        SubjectTag(id: 1, name: 'Computer Science', colorValue: 0xFF8E24AA),
+        SubjectTag(id: 2, name: 'Mathematics', colorValue: 0xFF3F51B5),
+      ],
+      assignments: [
+        Assignment(
+          id: 42,
+          title: 'Capstone Project',
+          description: 'Final submission with slides',
+          deadline: deadline,
+          subjectId: 1,
+          isCompleted: false,
+          createdAt: createdAt,
+          priority: AssignmentPriority.high,
+          subtasks: const [
+            SubtaskItem(title: 'Write report', isDone: true),
+            SubtaskItem(title: 'Record demo', isDone: false),
+          ],
+        ),
+      ],
+      settings: const AppSettings(
+        themeMode: ThemeMode.dark,
+        calendarMode: CalendarAppMode.inAppOnly,
+      ),
+    );
+
+    final jsonString = original.toPrettyJsonString();
+    final restored = BackupData.fromJsonString(jsonString);
+
+    expect(restored.version, BackupData.currentSchemaVersion);
+    expect(restored.tags.length, 2);
+    expect(restored.tags.first.name, 'Computer Science');
+    expect(restored.tags.first.colorValue, 0xFF8E24AA);
+    expect(restored.assignments.length, 1);
+    expect(restored.totalSubtasks, 2);
+
+    final restoredAssignment = restored.assignments.first;
+    expect(restoredAssignment.title, 'Capstone Project');
+    expect(restoredAssignment.description, 'Final submission with slides');
+    expect(
+      restoredAssignment.deadline.millisecondsSinceEpoch,
+      deadline.millisecondsSinceEpoch,
+    );
+    expect(restoredAssignment.subjectId, 1);
+    expect(restored.exportedTagNamesById[1], 'Computer Science');
+    expect(restoredAssignment.priority, AssignmentPriority.high);
+    expect(restoredAssignment.subtasks.length, 2);
+    expect(restoredAssignment.completedSubtasksCount, 1);
+    expect(restored.settings?.themeMode, ThemeMode.dark);
+    expect(restored.settings?.calendarMode, CalendarAppMode.inAppOnly);
+  });
+
+  test('BackupData.fromJsonString rejects invalid JSON and wrong app', () {
+    expect(
+      () => BackupData.fromJsonString('not-json'),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => BackupData.fromJsonString('{"app":"OtherApp","assignments":[]}'),
+      throwsA(isA<FormatException>()),
+    );
+    expect(
+      () => BackupData.fromJsonString('{"app":"AssignmentTracker"}'),
+      throwsA(isA<FormatException>()),
+    );
+  });
+
+  testWidgets('SettingsScreen renders Backup & Restore controls and triggers callbacks', (
+    tester,
+  ) async {
+    var exported = false;
+    var imported = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsScreen(
+            settings: const AppSettings(),
+            assignments: [
+              Assignment(
+                id: 1,
+                title: 'Essay',
+                deadline: DateTime.now().add(const Duration(days: 2)),
+                createdAt: DateTime.now(),
+              ),
+            ],
+            tags: const [
+              SubjectTag(id: 1, name: 'English', colorValue: 0xFFFB8C00),
+            ],
+            onSettingsChanged: (_) {},
+            onExportBackup: () async => exported = true,
+            onImportBackup: () async => imported = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(find.text('Export Backup (JSON)'), 200);
+    await tester.ensureVisible(find.text('Export Backup (JSON)'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 assignment • 1 subject'), findsOneWidget);
+
+    await tester.tap(find.text('Export Backup (JSON)'));
+    await tester.pumpAndSettle();
+    expect(exported, isTrue);
+
+    await tester.scrollUntilVisible(find.text('Restore from Backup'), 200);
+    await tester.ensureVisible(find.text('Restore from Backup'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Restore from Backup'));
+    await tester.pumpAndSettle();
+    expect(imported, isTrue);
   });
 }

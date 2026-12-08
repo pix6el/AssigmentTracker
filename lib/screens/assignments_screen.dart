@@ -1,7 +1,9 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models/assignment.dart';
 import '../models/subject_tag.dart';
+import '../theme/app_theme.dart';
 import '../widgets/assignment_card.dart';
 
 enum AssignmentSortBy {
@@ -134,33 +136,13 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
       slivers: [
         SliverToBoxAdapter(
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
-            child: Row(
-              children: [
-                _SummaryTile(
-                  label: 'Pending',
-                  count: pendingCount,
-                  color: colorScheme.primary,
-                ),
-                const SizedBox(width: 8),
-                _SummaryTile(
-                  label: 'Due Soon',
-                  count: dueSoonCount,
-                  color: Colors.orange.shade700,
-                ),
-                const SizedBox(width: 8),
-                _SummaryTile(
-                  label: 'Overdue',
-                  count: overdueCount,
-                  color: colorScheme.error,
-                ),
-                const SizedBox(width: 8),
-                _SummaryTile(
-                  label: 'Done',
-                  count: completedCount,
-                  color: Colors.green.shade700,
-                ),
-              ],
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: _HeroHeader(
+              pending: pendingCount,
+              dueSoon: dueSoonCount,
+              overdue: overdueCount,
+              done: completedCount,
+              total: widget.assignments.length,
             ),
           ),
         ),
@@ -173,7 +155,7 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
               onChanged: (value) => setState(() => _searchQuery = value.trim()),
               decoration: InputDecoration(
                 hintText: 'Search assignments, notes, or subtasks...',
-                prefixIcon: const Icon(Icons.search, size: 20),
+                prefixIcon: const Icon(Icons.search_rounded, size: 22),
                 suffixIcon: _searchQuery.isEmpty
                     ? null
                     : IconButton(
@@ -186,14 +168,9 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                       ),
                 isDense: true,
                 filled: true,
-                fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.55),
                 contentPadding: const EdgeInsets.symmetric(
                   horizontal: 14,
-                  vertical: 10,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(14),
-                  borderSide: BorderSide.none,
+                  vertical: 14,
                 ),
               ),
             ),
@@ -327,12 +304,21 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      Icons.assignment_turned_in_outlined,
-                      size: 64,
-                      color: colorScheme.outline,
+                    Container(
+                      padding: const EdgeInsets.all(22),
+                      decoration: BoxDecoration(
+                        color: colorScheme.primary.withValues(alpha: 0.1),
+                        shape: BoxShape.circle,
+                      ),
+                      child: Icon(
+                        widget.assignments.isEmpty
+                            ? Icons.rocket_launch_rounded
+                            : Icons.search_off_rounded,
+                        size: 44,
+                        color: colorScheme.primary,
+                      ),
                     ),
-                    const SizedBox(height: 12),
+                    const SizedBox(height: 16),
                     Text(
                       widget.assignments.isEmpty
                           ? 'No assignments yet'
@@ -386,14 +372,160 @@ class _AssignmentsScreenState extends State<AssignmentsScreen> {
   }
 }
 
+class _HeroHeader extends StatelessWidget {
+  final int pending;
+  final int dueSoon;
+  final int overdue;
+  final int done;
+  final int total;
+
+  const _HeroHeader({
+    required this.pending,
+    required this.dueSoon,
+    required this.overdue,
+    required this.done,
+    required this.total,
+  });
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 12) return 'Good morning';
+    if (h < 17) return 'Good afternoon';
+    return 'Good evening';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final progress = total == 0 ? 0.0 : done / total;
+    final dateLabel = DateFormat('EEEE, MMM d').format(DateTime.now());
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: AppColors.heroGradient,
+        borderRadius: BorderRadius.circular(24),
+        boxShadow: [
+          BoxShadow(
+            color: AppColors.navy.withValues(alpha: 0.25),
+            blurRadius: 20,
+            offset: const Offset(0, 8),
+          ),
+        ],
+      ),
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dateLabel.toUpperCase(),
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.65),
+                        letterSpacing: 1.1,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      _greeting(),
+                      style: theme.textTheme.titleLarge?.copyWith(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Text(
+                      pending == 0
+                          ? 'You\'re all caught up!'
+                          : '$pending task${pending == 1 ? '' : 's'} left to finish',
+                      style: theme.textTheme.bodyMedium?.copyWith(
+                        color: Colors.white.withValues(alpha: 0.8),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              SizedBox(
+                width: 64,
+                height: 64,
+                child: Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    CircularProgressIndicator(
+                      value: progress,
+                      strokeWidth: 6,
+                      strokeCap: StrokeCap.round,
+                      color: AppColors.teal,
+                      backgroundColor: Colors.white.withValues(alpha: 0.15),
+                    ),
+                    Center(
+                      child: Text(
+                        '${(progress * 100).round()}%',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          Row(
+            children: [
+              _SummaryTile(
+                label: 'Pending',
+                count: pending,
+                icon: Icons.pending_actions_rounded,
+                color: const Color(0xFF8FB8FF),
+              ),
+              const SizedBox(width: 8),
+              _SummaryTile(
+                label: 'Due Soon',
+                count: dueSoon,
+                icon: Icons.schedule_rounded,
+                color: const Color(0xFFFFC266),
+              ),
+              const SizedBox(width: 8),
+              _SummaryTile(
+                label: 'Overdue',
+                count: overdue,
+                icon: Icons.warning_amber_rounded,
+                color: const Color(0xFFFF8A80),
+              ),
+              const SizedBox(width: 8),
+              _SummaryTile(
+                label: 'Done',
+                count: done,
+                icon: Icons.task_alt_rounded,
+                color: const Color(0xFF6EE7D2),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _SummaryTile extends StatelessWidget {
   final String label;
   final int count;
+  final IconData icon;
   final Color color;
 
   const _SummaryTile({
     required this.label,
     required this.count,
+    required this.icon,
     required this.color,
   });
 
@@ -402,18 +534,22 @@ class _SummaryTile extends StatelessWidget {
     final theme = Theme.of(context);
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
+        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 6),
         decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          borderRadius: BorderRadius.circular(14),
+          color: Colors.white.withValues(alpha: 0.1),
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
         ),
         child: Column(
           children: [
+            Icon(icon, size: 18, color: color),
+            const SizedBox(height: 4),
             Text(
               '$count',
               style: theme.textTheme.titleLarge?.copyWith(
-                fontWeight: FontWeight.bold,
-                color: color,
+                fontWeight: FontWeight.w800,
+                color: Colors.white,
+                height: 1.1,
               ),
             ),
             const SizedBox(height: 2),
@@ -422,7 +558,7 @@ class _SummaryTile extends StatelessWidget {
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: color,
+                color: Colors.white.withValues(alpha: 0.75),
                 fontWeight: FontWeight.w600,
               ),
             ),

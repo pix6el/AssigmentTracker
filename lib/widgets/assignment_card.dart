@@ -78,11 +78,26 @@ class _AssignmentCardState extends State<AssignmentCard> {
       urgencyColor = colorScheme.primary;
     }
 
-    final cardContent = Card(
+    final cardContent = Container(
       margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(20),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(
+              alpha: theme.brightness == Brightness.dark ? 0.25 : 0.05,
+            ),
+            blurRadius: 14,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: Card(
+      margin: EdgeInsets.zero,
       elevation: 0,
+      clipBehavior: Clip.antiAlias,
       shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(16),
+        borderRadius: BorderRadius.circular(20),
         side: BorderSide(
           color: assignment.isOverdue
               ? colorScheme.error.withValues(alpha: 0.5)
@@ -90,10 +105,22 @@ class _AssignmentCardState extends State<AssignmentCard> {
         ),
       ),
       child: InkWell(
-        borderRadius: BorderRadius.circular(16),
         onTap: widget.onEdit,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(8, 10, 12, 12),
+        child: Stack(
+          children: [
+            Positioned(
+              left: 0,
+              top: 0,
+              bottom: 0,
+              child: Container(
+                width: 5,
+                color: assignment.isCompleted
+                    ? Colors.green.shade400
+                    : (tag?.color ?? colorScheme.primary),
+              ),
+            ),
+            Padding(
+          padding: const EdgeInsets.fromLTRB(10, 12, 12, 14),
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -375,16 +402,31 @@ class _AssignmentCardState extends State<AssignmentCard> {
                               Row(
                                 children: [
                                   Icon(
-                                    Icons.checklist_outlined,
+                                    assignment.subtaskProgress >= 1.0
+                                        ? Icons.check_circle_outline
+                                        : Icons.checklist_outlined,
                                     size: 15,
-                                    color: colorScheme.primary,
+                                    color: assignment.subtaskProgress >= 1.0
+                                        ? Colors.green.shade600
+                                        : colorScheme.primary,
                                   ),
                                   const SizedBox(width: 6),
                                   Text(
                                     'Subtasks ${assignment.completedSubtasksCount}/${assignment.subtasks.length}',
                                     style: theme.textTheme.labelSmall?.copyWith(
                                       fontWeight: FontWeight.w600,
-                                      color: colorScheme.onSurfaceVariant,
+                                      color: assignment.subtaskProgress >= 1.0
+                                          ? Colors.green.shade700
+                                          : colorScheme.onSurfaceVariant,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    '(${(assignment.subtaskProgress * 100).round()}%)',
+                                    style: theme.textTheme.labelSmall?.copyWith(
+                                      color: assignment.subtaskProgress >= 1.0
+                                          ? Colors.green.shade700
+                                          : colorScheme.onSurfaceVariant,
                                     ),
                                   ),
                                   const Spacer(),
@@ -403,6 +445,9 @@ class _AssignmentCardState extends State<AssignmentCard> {
                                 child: LinearProgressIndicator(
                                   value: assignment.subtaskProgress,
                                   minHeight: 6,
+                                  color: assignment.subtaskProgress >= 1.0
+                                      ? Colors.green.shade600
+                                      : null,
                                   backgroundColor:
                                       colorScheme.surfaceContainerHighest,
                                 ),
@@ -462,6 +507,9 @@ class _AssignmentCardState extends State<AssignmentCard> {
             ],
           ),
         ),
+          ],
+        ),
+      ),
       ),
     );
 
@@ -474,7 +522,7 @@ class _AssignmentCardState extends State<AssignmentCard> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           color: Colors.green.shade600,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
         ),
         alignment: Alignment.centerLeft,
         child: Row(
@@ -501,7 +549,7 @@ class _AssignmentCardState extends State<AssignmentCard> {
         padding: const EdgeInsets.symmetric(horizontal: 20),
         decoration: BoxDecoration(
           color: colorScheme.error,
-          borderRadius: BorderRadius.circular(16),
+          borderRadius: BorderRadius.circular(20),
         ),
         alignment: Alignment.centerRight,
         child: const Row(

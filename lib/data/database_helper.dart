@@ -4,6 +4,7 @@ import 'package:sqflite/sqflite.dart';
 import '../models/app_settings.dart';
 import '../models/assignment.dart';
 import '../models/subject_tag.dart';
+import '../services/backup_service.dart';
 
 class DatabaseHelper {
   DatabaseHelper._();
@@ -199,5 +200,129 @@ class DatabaseHelper {
       );
     }
     await batch.commit(noResult: true);
+  }
+
+  // ---- Backup & Restore ----
+
+  Future<RestoreSummary> restoreFromBackup(
+    BackupData backup, {
+    required RestoreMode mode,
+    bool restoreSettings = false,
+  }) async {
+    final db = await database;
+
+    return db.transaction((txn) async {
+      if (mode == RestoreMode.replace) {
+        await txn.delete('assignments');
+        await txn.delete('subject_tags');
+      }
+
+      // Build map of existing tags by lowercase name -> local DB id
+      final existingTagRows = await txn.query('subject_tags');
+      final localTagIdByLowerName = <String, int>{};
+      for (final row in existingTagRows) {
+        final id = row['id'] as int?;
+        final name = (row['name'] as String?)?.trim().toLowerCase();
+        if (id != null && name != null && name.isNotEmpty) {
+          localTagIdByLowerName[name] = id;
+        }
+      }
+
+      // Map backup tag IDs to local DB tag IDs
+      final mappedTagIdByBackupId = <int, int>{};
+      var tagsAdded = 0;
+
+      for (final tag in backup.tags) {
+        final normalizedName = tag.name.trim();
+        if (normalizedName.isEmpty) continue;
+        final lower = normalizedName.toLowerCase();
+
+        int localId;
+        if (localTagIdByLowerName.containsKey(lower)) {
+          localId = localTagIdByLowerName[lower]!;
+        } else {
+          localId = await txn.insert('subject_tags', {
+            'name': normalizedName,
+            'color_value': tag.colorValue,
+          });
+          localTagIdByLowerName[lower] = localId;
+          tagsAdded++;
+        }
+
+        if (tag.id != null) {
+          mappedTagIdByBackupId[tag.id!] = localId;
+        }
+      }
+
+      // Track existing assignments in merge mode to avoid exact duplicates
+      final existingKeys = <String>{};
+      if (mode == RestoreMode.merge) {
+        final existingAssignments = await txn.query(
+          'assignments',
+          columns: ['title', 'deadline_millis'],
+        );
+        for (final row in existingAssignments) {
+          final title = (row['title'] as String?)?.trim().toLowerCase() ?? '';
+          final deadline = row['deadline_millis'] as int? ?? 0;
+          existingKeys.add('$title|$deadline');
+        }
+      }
+
+      var assignmentsImported = 0;
+      var duplicatesSkipped = 0;
+
+      for (final assignment in backup.assignments) {
+        final key =
+            '${assignment.title.trim().toLowerCase()}|${assignment.deadline.millisecondsSinceEpoch}';
+        if (mode == RestoreMode.merge && existingKeys.contains(key)) {
+          duplicatesSkipped++;
+          continue;
+        }
+
+        int? resolvedSubjectId;
+        if (assignment.subjectId != null) {
+          resolvedSubjectId = mappedTagIdByBackupId[assignment.subjectId!];
+          if (resolvedSubjectId == null) {
+            final exportedName = backup.exportedTagNamesById[assignment.subjectId!];
+            if (exportedName != null) {
+              resolvedSubjectId =
+                  localTagIdByLowerName[exportedName.trim().toLowerCase()];
+            }
+          }
+        }
+
+        final toInsert = assignment.copyWith(
+          id: null,
+          subjectId: resolvedSubjectId,
+          clearSubjectId: resolvedSubjectId == null,
+          clearCalendarEventId: true,
+        );
+        final map = toInsert.toMap()..remove('id');
+        await txn.insert('assignments', map);
+        existingKeys.add(key);
+        assignmentsImported++;
+      }
+
+      var settingsRestored = false;
+      if (restoreSettings && backup.settings != null) {
+        final batch = txn.batch();
+        for (final entry in backup.settings!.toKeyValues().entries) {
+          batch.insert(
+            'app_settings',
+            {'key': entry.key, 'value': entry.value},
+            conflictAlgorithm: ConflictAlgorithm.replace,
+          );
+        }
+        await batch.commit(noResult: true);
+        settingsRestored = true;
+      }
+
+      return RestoreSummary(
+        tagsAdded: tagsAdded,
+        assignmentsImported: assignmentsImported,
+        duplicatesSkipped: duplicatesSkipped,
+        settingsRestored: settingsRestored,
+      );
+    });
   }
 }

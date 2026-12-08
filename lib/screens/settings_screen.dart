@@ -12,6 +12,8 @@ class SettingsScreen extends StatelessWidget {
   final List<Assignment> assignments;
   final List<SubjectTag> tags;
   final ValueChanged<AppSettings> onSettingsChanged;
+  final Future<void> Function()? onExportBackup;
+  final Future<void> Function()? onImportBackup;
 
   const SettingsScreen({
     super.key,
@@ -19,6 +21,8 @@ class SettingsScreen extends StatelessWidget {
     this.assignments = const [],
     this.tags = const [],
     required this.onSettingsChanged,
+    this.onExportBackup,
+    this.onImportBackup,
   });
 
   String _themeLabel(ThemeMode mode) {
@@ -84,6 +88,12 @@ class SettingsScreen extends StatelessWidget {
             title: '7. Customize Deadline Notifications',
             description:
                 'By default, Assignment Tracker notifies you 1 day before each deadline at 9:00 AM. In Settings → Notifications, you can change how many days before (e.g., 2 days before, each day until due), how many times per day, and your preferred reminder time.',
+          ),
+          (
+            icon: Icons.backup_outlined,
+            title: '8. Backup & Restore Your Data',
+            description:
+                'Go to Settings → Backup & Restore to export all assignments, subtasks, subject tags, and settings to a JSON file. Use Restore from Backup when switching phones to merge or replace your data.',
           ),
         ];
 
@@ -253,6 +263,12 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.notifications_active_outlined,
               text:
                   'Offline deadline notifications (default 1 day before, customizable days & daily frequency)',
+            ),
+            const SizedBox(height: 8),
+            const _AboutFeatureRow(
+              icon: Icons.backup_outlined,
+              text:
+                  'JSON Backup & Restore for assignments, subtasks, and subject tags',
             ),
           ],
         ),
@@ -522,6 +538,74 @@ class SettingsScreen extends StatelessWidget {
                 ),
               );
             },
+          ),
+        ),
+
+        const SizedBox(height: 24),
+
+        // ---- Backup & Restore ----
+        const _SectionHeader(
+          icon: Icons.backup_outlined,
+          title: 'Backup & Restore',
+        ),
+        const SizedBox(height: 4),
+        Text(
+          'Export your assignments, subtasks, and subject tags to a JSON file so you never lose data when switching phones.',
+          style: theme.textTheme.bodySmall?.copyWith(
+            color: colorScheme.onSurfaceVariant,
+          ),
+        ),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(16),
+            side: BorderSide(color: colorScheme.outlineVariant),
+          ),
+          child: Column(
+            children: [
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: colorScheme.primaryContainer,
+                  child: Icon(
+                    Icons.file_upload_outlined,
+                    size: 20,
+                    color: colorScheme.onPrimaryContainer,
+                  ),
+                ),
+                title: const Text(
+                  'Export Backup (JSON)',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: Text(
+                  '${assignments.length} assignment${assignments.length == 1 ? '' : 's'} • ${tags.length} subject${tags.length == 1 ? '' : 's'}',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onExportBackup,
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: CircleAvatar(
+                  backgroundColor: colorScheme.secondaryContainer,
+                  child: Icon(
+                    Icons.file_download_outlined,
+                    size: 20,
+                    color: colorScheme.onSecondaryContainer,
+                  ),
+                ),
+                title: const Text(
+                  'Restore from Backup',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                subtitle: const Text(
+                  'Import assignments, subtasks & subjects from a JSON file',
+                ),
+                trailing: const Icon(Icons.chevron_right),
+                onTap: onImportBackup,
+              ),
+            ],
           ),
         ),
 
