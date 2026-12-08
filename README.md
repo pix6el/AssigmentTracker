@@ -1,104 +1,161 @@
-# Assignment Tracker
+<div align="center">
+  <img src="assets/images/app_logo.png" alt="Assignment Tracker Logo" width="110" />
 
-A clean, distraction-free, **100% offline** Flutter student planner for tracking assignments, exams, tests, and deadlines on Android. All assignments, subject tags, and settings are stored privately on your device in a local SQLite database.
+  <h1>Assignment Tracker</h1>
+
+  <p>
+    A clean, distraction-free, <strong>100% offline</strong> Flutter student planner for tracking assignments, exams, subtasks, and deadlines on Android.
+  </p>
+
+  <p>
+    <a href="https://github.com/pix6el/AssigmentTracker/releases/latest">
+      <img src="https://img.shields.io/github/v/release/pix6el/AssigmentTracker?label=Download%20APK&color=14897B&style=for-the-badge" alt="Download Latest Release" />
+    </a>
+    <img src="https://img.shields.io/badge/Flutter-Android-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android" />
+    <img src="https://img.shields.io/badge/100%25-Offline-2E7D32?style=for-the-badge" alt="100% Offline" />
+  </p>
+</div>
+
+---
+
+All assignments, subtasks, subject tags, and settings are stored privately on your device in a local SQLite database — **no account, no cloud, and no internet permission required**.
 
 ## Download (No Coding Required)
 
-- **[Download Latest Android APK](https://github.com/pix6el/AssigmentTracker/releases/latest)**
-  1. Open the link on your Android phone and tap `AssignmentTracker-v1.0.0.apk` under **Assets**.
-  2. Open the downloaded file and tap **Install** (allow **Install unknown apps** if prompted).
+1. Open the **[Latest Release](https://github.com/pix6el/AssigmentTracker/releases/latest)** on your Android phone.
+2. Download the `.apk` file under **Assets**.
+3. Open the downloaded file and tap **Install** *(allow **Install unknown apps** if prompted)*.
 
 ---
 
 ## Features
 
-- **Assignment & Deadline Tracking**
-  - Add assignments with title, optional notes, subject tag, and due date/time.
-  - Quick deadline shortcuts (*Today 11:59 PM*, *Tomorrow 11:59 PM*, *In 7 Days*).
-  - Summary counters for **Pending**, **Due Soon**, **Overdue**, and **Done** tasks.
-  - Filter by subject tag and toggle completed tasks on or off.
-- **Color-Coded Subject Tags**
-  - Comes with ready-to-use presets: **Mathematics**, **Science**, **English**, **Computer Science**, **Exam**, and **Test**.
-  - Create, edit, recolor, or delete tags freely in the **Subjects** tab.
-- **Calendar Options (In-App & External)**
-  - Built-in monthly **Calendar** tab with colored deadline dots per day.
-  - Choose your preferred calendar mode in **Settings → Calendar**:
-    - **In-App Calendar** — keep everything inside Assignment Tracker's Calendar tab.
-    - **Default Android Calendar** — open your phone's default Android Calendar app pre-filled with the deadline.
-    - **Ask Every Time** — open Android's app chooser to pick Google Calendar, Samsung Calendar, Outlook, or any other calendar app.
-- **Customizable Android Home Screen Widget**
-  - Add a resizable live task widget directly to your Android home screen (**Settings → Customize Home Widget → Add Widget to Home Screen**, or long-press Home Screen → **Widgets** → **Assignment Tracker**).
-  - Live preview with customizable:
-    - **Widget Title**
-    - **Filter:** *Upcoming Tasks*, *Due Today & Overdue*, *By Subject*, or *Custom Pick* (hand-pick exact tasks)
-    - **Style:** *Match App*, *Light*, *Dark*, *Indigo*, or modern frosted **Transparent**
-    - **Max Tasks:** 3, 5, or 7 tasks
-    - **Toggles:** Show/hide subject name, deadline, and completed tasks
-- **Offline Deadline Notifications**
-  - Default reminder: **1 day before deadline** at **9:00 AM** (1×/day).
-  - Customize in **Settings → Notifications**:
-    - **When to Start Notifying:** Same Day, 1, 2, 3, 5, or 7 days before deadline (notifies each day until due).
-    - **Daily Frequency:** 1×, 2×, or 3× per day.
-    - **Reminder Time** picker + **Test** button.
-  - Reminders automatically skip completed assignments and are restored after a phone reboot.
-- **Appearance & Help**
-  - Switch instantly between **System**, **Light**, and **Dark** themes.
-  - Built-in **How to Use** guide and **About App** dialog in **Settings**.
+### Assignment & Deadline Tracking
+- Add assignments with title, optional notes, subject tag, priority level, subtasks, and due date/time.
+- Quick deadline shortcuts: **Today 11:59 PM**, **Tomorrow 11:59 PM**, and **In 7 Days**.
+- Live summary counters for **Pending**, **Due Soon**, **Overdue**, and **Done** tasks.
+- Toggle completed tasks on or off to stay focused on upcoming work.
+
+### Priority Levels & Subtasks
+- Mark assignments as **Low**, **Medium**, or **High** priority with color-coded badges.
+- Break larger projects into **checkable subtasks** with inline progress tracking right on the card.
+
+### Search, Sort & Swipe Actions
+- **Real-time search** across assignment titles, notes, subject tags, priority levels, and subtask items.
+- **Sort** assignments by **Due Date**, **Priority**, or **Subject** (incomplete tasks always stay above completed ones).
+- **Swipe gestures** for quick actions with an **Undo** snackbar.
+
+### Color-Coded Subject Tags
+- Comes with ready-to-use presets: **Mathematics**, **Science**, **English**, **Computer Science**, **Exam**, and **Test**.
+- Create, edit, recolor, or delete tags freely in the **Subjects** tab, and filter your list by tapping any subject chip.
+
+### Calendar Integration (In-App & External)
+- Built-in monthly **Calendar** tab showing colored deadline dots per day, with quick **+ Add for Day** creation.
+- Choose your preferred mode in **Settings → Calendar**:
+  - **In-App Calendar** — keep everything inside Assignment Tracker.
+  - **Default Android Calendar** — open your phone's default calendar app pre-filled with the deadline.
+  - **Ask Every Time** — open Android's app chooser (Google Calendar, Samsung Calendar, Outlook, etc.).
+
+### Customizable Android Home Screen Widget
+- Add a resizable live task widget directly from **Settings → Customize Home Widget → Add Widget to Home Screen** (or long-press your Home Screen → **Widgets** → **Assignment Tracker**).
+- Live preview with customizable:
+  - **Widget Title**
+  - **Filter:** *Upcoming Tasks*, *Due Today & Overdue*, *By Subject*, or *Custom Pick*
+  - **Style:** *Match App*, *Light*, *Dark*, *Indigo*, or frosted **Transparent**
+  - **Max Tasks:** 3, 5, or 7 tasks
+  - **Toggles:** Show/hide subject name, deadline, and completed tasks
+
+### Offline Deadline Notifications
+- Default reminder: **1 day before deadline** at **9:00 AM** (1×/day).
+- Customize in **Settings → Notifications**:
+  - **When to Start Notifying:** Same Day, 1, 2, 3, 5, or 7 days before deadline (notifies each day until due).
+  - **Daily Frequency:** 1×, 2×, or 3× per day.
+  - **Reminder Time** picker + **Test** button.
+- Automatically skips completed tasks and restores scheduled reminders after a phone reboot.
+
+### JSON Backup & Restore
+- Export all assignments, subtasks, subject tags, and app settings to a portable `.json` file via **Settings → Backup & Restore**.
+- Restore on a new phone or after reinstalling with your choice of **Merge** (keep existing data, skip duplicates) or **Replace** mode.
+
+### Appearance & Themes
+- Switch between **System**, **Light**, and **AMOLED Dark** modes.
+- Personalize the app with **7 accent color themes**: *AT Teal*, *Indigo*, *Ocean Blue*, *Purple*, *Rose*, *Amber*, and *Emerald*.
+- Built-in **How to Use** guide and **About App** dialog in **Settings**.
 
 ---
 
-## How to Install on Android
+## Project Structure
 
-### Option 1: Build an APK and Install on Your Phone (No USB Debugging Needed)
-1. Open a terminal in the project folder and build the release APK:
-   ```powershell
-   flutter build apk --release
-   ```
-2. Locate the APK at:
-   ```text
-   build\app\outputs\flutter-apk\app-release.apk
-   ```
-3. Copy `app-release.apk` to your Android phone (via USB, Google Drive, Telegram/WhatsApp, etc.).
-4. Tap the APK on your phone and select **Install** (enable **Install unknown apps** if prompted).
+```text
+lib/
+├── main.dart                  # App entry point & state coordination
+├── data/
+│   └── database_helper.dart   # Local SQLite database & migrations
+├── models/                    # Assignment, SubjectTag, AppSettings, WidgetConfig, NotificationSettings
+├── screens/                   # Assignments, Calendar, Subjects, Settings, Widget Customizer
+├── services/                  # Backup (JSON), Calendar, Home Widget, Local Notifications
+├── theme/
+│   └── app_theme.dart         # Light/Dark themes & 7 accent palettes
+└── widgets/                   # Assignment cards, form sheet, tag editor dialog
+android/
+└── app/src/main/kotlin/...    # Native Android widget, boot/notification receivers & SAF backup channel
+test/
+└── widget_test.dart           # Unit & widget tests
+```
 
-### Option 2: Install Over USB
-1. On your Android phone, enable **Developer Options** (*Settings → About phone → tap Build number 7 times*) and turn on **USB debugging**.
-2. Connect your phone via USB and tap **Allow** on the USB debugging prompt.
-3. Verify your device is detected:
-   ```powershell
+---
+
+## Build & Install from Source
+
+### Prerequisites
+- [Flutter SDK](https://docs.flutter.dev/get-started/install) (Dart SDK `^3.13.5`)
+- Android SDK / Android Studio (JDK 17+)
+
+### Option 1: Build a Release APK (No USB Debugging Needed)
+```bash
+git clone https://github.com/pix6el/AssigmentTracker.git
+cd AssigmentTracker
+flutter pub get
+flutter build apk --release
+```
+1. Find the APK at `build/app/outputs/flutter-apk/app-release.apk`.
+2. Copy it to your Android phone and tap to **Install**.
+
+### Option 2: Install Directly Over USB
+1. Enable **Developer Options** and **USB Debugging** on your Android device.
+2. Connect via USB and run:
+   ```bash
    flutter devices
-   ```
-4. Build and install:
-   ```powershell
    flutter run --release
    ```
 
-### Updating the App Without Losing Your Data
-> **Important:** Avoid running `flutter install` when updating, because it uninstalls the existing app first and clears the local SQLite database.
+### Updating Without Losing Data
+> **Important:** Avoid `flutter install` when updating, as it uninstalls the existing app first and clears the local SQLite database.
 
 To update in-place while **keeping all saved assignments, tags, and settings**:
-```powershell
+```bash
 flutter build apk --release
-adb install -r build\app\outputs\flutter-apk\app-release.apk
+adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
-*(You can also copy `app-release.apk` to your phone and tap it—Android will offer **Update** and preserve your data.)*
+*(You can also copy `app-release.apk` to your phone and tap it — Android will offer **Update** and preserve your data.)*
 
 ---
 
-## Android Permissions Explained
+## Android Permissions
 
-This app has **no internet permission** and never sends data off your device.
+This app declares **no internet permission** and never sends data off your device.
 
-- **Notifications (`POST_NOTIFICATIONS`)** — Used to display your scheduled deadline reminders.
-- **Run at startup (`RECEIVE_BOOT_COMPLETED`)** — Runs briefly after a phone restart solely to re-register your scheduled deadline alarms so reminders aren't lost on reboot.
-- **Calendar (`READ_CALENDAR` / `WRITE_CALENDAR`)** — Declared for optional Android Calendar provider integration.
+| Permission | Purpose |
+| :--- | :--- |
+| `POST_NOTIFICATIONS` | Displays your scheduled offline deadline reminders. |
+| `RECEIVE_BOOT_COMPLETED` | Runs briefly after a phone restart solely to re-register deadline reminders. |
+| `READ_CALENDAR` / `WRITE_CALENDAR` | Supports optional external Android Calendar integration. |
 
 ---
 
 ## Development & Testing
 
-Run static analysis and unit/widget tests:
-```powershell
+```bash
 flutter analyze
 flutter test
 ```
