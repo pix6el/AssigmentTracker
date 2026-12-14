@@ -8,8 +8,11 @@
   </p>
 
   <p>
+    <a href="https://assignment-tracker-eog.pages.dev/">
+      <img src="https://img.shields.io/badge/Try%20Web%20App-Live%20Demo-14897B?style=for-the-badge&logo=cloudflarepages&logoColor=white" alt="Try Web App" />
+    </a>
     <a href="https://github.com/pix6el/AssigmentTracker/releases/latest">
-      <img src="https://img.shields.io/github/v/release/pix6el/AssigmentTracker?label=Download%20APK&color=14897B&style=for-the-badge" alt="Download Latest Release" />
+      <img src="https://img.shields.io/github/v/release/pix6el/AssigmentTracker?label=Download%20APK&color=121D33&style=for-the-badge" alt="Download Latest Release" />
     </a>
     <img src="https://img.shields.io/badge/Flutter-Android%20%2B%20Web-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android + Web" />
     <img src="https://img.shields.io/badge/Offline--First-Supabase%20Sync-2E7D32?style=for-the-badge" alt="Offline-First + Supabase Sync" />
@@ -20,8 +23,13 @@
 
 All assignments, subtasks, subject tags, and settings are stored locally on your device — and you can **optionally sign in with Supabase** to sync everything in real time between your **Android phone and PC browser**.
 
-## Download (No Coding Required)
+## Try It Now (No Coding Required)
 
+### PC / Browser (Web App)
+- Open **[https://assignment-tracker-eog.pages.dev/](https://assignment-tracker-eog.pages.dev/)** directly in any browser — no installation required.
+- Sign in under **Settings → Cloud Sync (Phone & PC)** to sync your assignments in real time with your Android phone.
+
+### Android App (APK)
 1. Open the **[Latest Release](https://github.com/pix6el/AssigmentTracker/releases/latest)** on your Android phone.
 2. Download the `.apk` file under **Assets**.
 3. Open the downloaded file and tap **Install** *(allow **Install unknown apps** if prompted)*.
