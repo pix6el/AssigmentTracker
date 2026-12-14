@@ -28,6 +28,56 @@ All assignments, subtasks, subject tags, and settings are stored locally on your
 
 ---
 
+## Screenshots
+
+### Core Screens
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="screenshots/01-assignments.png" alt="Assignments Dashboard" width="200" /><br />
+        <sub><strong>Assignments</strong></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/02-calendar.png" alt="Monthly Calendar" width="200" /><br />
+        <sub><strong>Calendar</strong></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/03-subjects.png" alt="Color-Coded Subjects" width="200" /><br />
+        <sub><strong>Subjects</strong></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/04-themes-sync.png" alt="Cloud Sync and Themes" width="200" /><br />
+        <sub><strong>Cloud Sync &amp; Themes</strong></sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+### Sync, Reminders & Data
+
+<div align="center">
+  <table>
+    <tr>
+      <td align="center">
+        <img src="screenshots/05-calendar-classroom.png" alt="Calendar and Classroom Sync" width="200" /><br />
+        <sub><strong>Classroom Sync</strong></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/06-notifications.png" alt="Deadline Notifications" width="200" /><br />
+        <sub><strong>Notifications</strong></sub>
+      </td>
+      <td align="center">
+        <img src="screenshots/07-widget-backup.png" alt="Home Widget and Backup" width="200" /><br />
+        <sub><strong>Widget &amp; Backup</strong></sub>
+      </td>
+    </tr>
+  </table>
+</div>
+
+---
+
 ## Features
 
 ### Assignment & Deadline Tracking
@@ -112,6 +162,7 @@ lib/
 │   └── sync_uuid.dart         # Cross-device UUID v4 generator
 └── widgets/                   # Assignment cards, form sheet, tag editor dialog
 web/                           # Flutter Web entry point & PWA manifest
+screenshots/                   # Edited app showcase screenshots for README
 android/
 └── app/src/main/kotlin/...    # Native Android widget, boot/notification receivers & SAF backup channel
 test/
