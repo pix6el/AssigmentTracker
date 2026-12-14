@@ -81,7 +81,7 @@ All assignments, subtasks, subject tags, and settings are stored locally on your
 - Sign in under **Settings → Cloud Sync (Phone & PC)** with an email and password to sync assignments, subtasks, subject tags, and theme preferences between your Android phone and PC browser via **Supabase**.
 - Works **offline-first** — changes save locally immediately and sync automatically when online (with live Supabase Realtime updates).
 - Responsive **PC Web layout** switches automatically to a sidebar `NavigationRail` on wider screens.
-- All Supabase tables are protected by Row Level Security (users can only access their own data), and custom Supabase instances can be supplied via `--dart-define=SUPABASE_URL=...` and `--dart-define=SUPABASE_PUBLISHABLE_KEY=...`.
+- All Supabase tables are protected by Row Level Security (users can only access their own data), and you connect your own Supabase instance via `--dart-define=SUPABASE_URL=...` and `--dart-define=SUPABASE_PUBLISHABLE_KEY=...` (or `--dart-define-from-file=supabase.local.json`).
 
 ### JSON Backup & Restore
 - Export all assignments, subtasks, subject tags, and app settings to a portable `.json` file via **Settings → Backup & Restore**.
@@ -169,6 +169,8 @@ flutter build web --release
 - **Required GitHub Secrets** (*Settings → Secrets and variables → Actions*):
   - `CLOUDFLARE_API_TOKEN` — Cloudflare API token with **Cloudflare Pages: Edit** permission.
   - `CLOUDFLARE_ACCOUNT_ID` — Your Cloudflare Account ID.
+  - `SUPABASE_URL` — Your Supabase Project URL.
+  - `SUPABASE_PUBLISHABLE_KEY` — Your Supabase publishable (`sb_publishable_...`) key.
 - **Optional Repository Variable:** `CLOUDFLARE_PROJECT_NAME` (defaults to `assignment-tracker`).
 
 ---
