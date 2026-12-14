@@ -4,21 +4,21 @@
   <h1>Assignment Tracker</h1>
 
   <p>
-    A clean, distraction-free, <strong>100% offline</strong> Flutter student planner for tracking assignments, exams, subtasks, and deadlines on Android.
+    A clean, distraction-free, <strong>offline-first</strong> Flutter student planner for tracking assignments, exams, subtasks, and deadlines on <strong>Android &amp; PC Web</strong>.
   </p>
 
   <p>
     <a href="https://github.com/pix6el/AssigmentTracker/releases/latest">
       <img src="https://img.shields.io/github/v/release/pix6el/AssigmentTracker?label=Download%20APK&color=14897B&style=for-the-badge" alt="Download Latest Release" />
     </a>
-    <img src="https://img.shields.io/badge/Flutter-Android-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android" />
-    <img src="https://img.shields.io/badge/100%25-Offline-2E7D32?style=for-the-badge" alt="100% Offline" />
+    <img src="https://img.shields.io/badge/Flutter-Android%20%2B%20Web-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android + Web" />
+    <img src="https://img.shields.io/badge/Offline--First-Supabase%20Sync-2E7D32?style=for-the-badge" alt="Offline-First + Supabase Sync" />
   </p>
 </div>
 
 ---
 
-All assignments, subtasks, subject tags, and settings are stored privately on your device in a local SQLite database — **no account, no cloud, and no internet permission required**.
+All assignments, subtasks, subject tags, and settings are stored locally on your device — and you can **optionally sign in with Supabase** to sync everything in real time between your **Android phone and PC browser**.
 
 ## Download (No Coding Required)
 
@@ -57,7 +57,7 @@ All assignments, subtasks, subject tags, and settings are stored privately on yo
   - **Ask Every Time** — open Android's app chooser (Google Calendar, Samsung Calendar, Outlook, etc.).
 
 ### Google Classroom Calendar Sync (Offline)
-- Import Google Classroom deadlines directly from your phone's synced Android Calendar in **Settings → Google Classroom Calendar Sync** — with **zero internet permission** and **no Google OAuth setup required**.
+- Import Google Classroom deadlines directly from your phone's synced Android Calendar in **Settings → Google Classroom Calendar Sync** without needing Google OAuth or internet access.
 - Automatically detects synced Classroom calendars, creates color-coded **Subject Tags** per class, prevents duplicate imports, and provides a 1-tap **Sync** refresh button in the Assignments/Calendar app bar.
 
 ### Customizable Android Home Screen Widget
@@ -77,6 +77,12 @@ All assignments, subtasks, subject tags, and settings are stored privately on yo
   - **Reminder Time** picker + **Test** button.
 - Automatically skips completed tasks and restores scheduled reminders after a phone reboot.
 
+### Cloud Sync & PC Web Access (Optional)
+- Sign in under **Settings → Cloud Sync (Phone & PC)** with an email and password to sync assignments, subtasks, subject tags, and theme preferences between your Android phone and PC browser via **Supabase**.
+- Works **offline-first** — changes save locally immediately and sync automatically when online (with live Supabase Realtime updates).
+- Responsive **PC Web layout** switches automatically to a sidebar `NavigationRail` on wider screens.
+- All Supabase tables are protected by Row Level Security (users can only access their own data), and custom Supabase instances can be supplied via `--dart-define=SUPABASE_URL=...` and `--dart-define=SUPABASE_PUBLISHABLE_KEY=...`.
+
 ### JSON Backup & Restore
 - Export all assignments, subtasks, subject tags, and app settings to a portable `.json` file via **Settings → Backup & Restore**.
 - Restore on a new phone or after reinstalling with your choice of **Merge** (keep existing data, skip duplicates) or **Replace** mode.
@@ -92,15 +98,20 @@ All assignments, subtasks, subject tags, and settings are stored privately on yo
 
 ```text
 lib/
-├── main.dart                  # App entry point & state coordination
+├── main.dart                  # App entry point, responsive layout & state coordination
+├── config/
+│   └── supabase_config.dart   # Supabase URL & publishable key configuration
 ├── data/
-│   └── database_helper.dart   # Local SQLite database & migrations
+│   └── database_helper.dart   # Local SQLite (Android) / SharedPreferences (Web) storage
 ├── models/                    # Assignment, SubjectTag, AppSettings, WidgetConfig, NotificationSettings
-├── screens/                   # Assignments, Calendar, Classroom Sync, Subjects, Settings, Widget Customizer
-├── services/                  # Backup (JSON), Calendar, Classroom Sync, Home Widget, Local Notifications
+├── screens/                   # Assignments, Calendar, Classroom Sync, Cloud Sync, Subjects, Settings, Widget Customizer
+├── services/                  # Backup (JSON), Calendar, Classroom Sync, Cloud Sync, Home Widget, Local Notifications
 ├── theme/
 │   └── app_theme.dart         # Light/Dark themes & 7 accent palettes
+├── utils/
+│   └── sync_uuid.dart         # Cross-device UUID v4 generator
 └── widgets/                   # Assignment cards, form sheet, tag editor dialog
+web/                           # Flutter Web entry point & PWA manifest
 android/
 └── app/src/main/kotlin/...    # Native Android widget, boot/notification receivers & SAF backup channel
 test/
@@ -143,14 +154,32 @@ adb install -r build/app/outputs/flutter-apk/app-release.apk
 ```
 *(You can also copy `app-release.apk` to your phone and tap it — Android will offer **Update** and preserve your data.)*
 
+### Run / Host the PC Web App
+Run locally in Chrome on your PC:
+```bash
+flutter run -d chrome
+```
+Or build a static web bundle (`build/web/`) to host for free on **Vercel**, **GitHub Pages**, or **Cloudflare Pages**:
+```bash
+flutter build web --release
+```
+
+#### Automatic Cloudflare Pages Deployment
+[`.github/workflows/deploy-web.yml`](.github/workflows/deploy-web.yml) automatically runs `flutter test`, builds `build/web/`, and deploys to **Cloudflare Pages** on every push to `main`:
+- **Required GitHub Secrets** (*Settings → Secrets and variables → Actions*):
+  - `CLOUDFLARE_API_TOKEN` — Cloudflare API token with **Cloudflare Pages: Edit** permission.
+  - `CLOUDFLARE_ACCOUNT_ID` — Your Cloudflare Account ID.
+- **Optional Repository Variable:** `CLOUDFLARE_PROJECT_NAME` (defaults to `assignment-tracker`).
+
 ---
 
 ## Android Permissions
 
-This app declares **no internet permission** and never sends data off your device.
+The app works completely offline by default; network access is only used if you opt into **Cloud Sync**.
 
 | Permission | Purpose |
 | :--- | :--- |
+| `INTERNET` | Used only when you sign into optional Supabase Cloud Sync. |
 | `POST_NOTIFICATIONS` | Displays your scheduled offline deadline reminders. |
 | `RECEIVE_BOOT_COMPLETED` | Runs briefly after a phone restart solely to re-register deadline reminders. |
 | `READ_CALENDAR` / `WRITE_CALENDAR` | Reads synced Google Classroom calendars for offline import and supports optional external Android Calendar integration. |

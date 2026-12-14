@@ -69,6 +69,8 @@ class Assignment {
   final DateTime createdAt;
   final AssignmentPriority priority;
   final List<SubtaskItem> subtasks;
+  final String? syncId;
+  final int updatedAtMillis;
 
   const Assignment({
     this.id,
@@ -81,6 +83,8 @@ class Assignment {
     required this.createdAt,
     this.priority = AssignmentPriority.medium,
     this.subtasks = const [],
+    this.syncId,
+    this.updatedAtMillis = 0,
   });
 
   bool get isOverdue => !isCompleted && deadline.isBefore(DateTime.now());
@@ -116,6 +120,8 @@ class Assignment {
     DateTime? createdAt,
     AssignmentPriority? priority,
     List<SubtaskItem>? subtasks,
+    String? syncId,
+    int? updatedAtMillis,
   }) {
     return Assignment(
       id: id ?? this.id,
@@ -130,6 +136,8 @@ class Assignment {
       createdAt: createdAt ?? this.createdAt,
       priority: priority ?? this.priority,
       subtasks: subtasks ?? this.subtasks,
+      syncId: syncId ?? this.syncId,
+      updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
     );
   }
 
@@ -145,6 +153,8 @@ class Assignment {
       'created_at_millis': createdAt.millisecondsSinceEpoch,
       'priority': priority.dbValue,
       'subtasks_json': jsonEncode(subtasks.map((s) => s.toJson()).toList()),
+      'sync_id': syncId,
+      'updated_at_millis': updatedAtMillis,
     };
   }
 
@@ -181,6 +191,8 @@ class Assignment {
       ),
       priority: AssignmentPriority.fromDbValue(map['priority'] as int?),
       subtasks: parsedSubtasks,
+      syncId: map['sync_id'] as String?,
+      updatedAtMillis: (map['updated_at_millis'] as num?)?.toInt() ?? 0,
     );
   }
 }

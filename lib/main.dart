@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'dart:ui';
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'data/database_helper.dart';
 import 'models/app_settings.dart';
@@ -10,19 +13,22 @@ import 'models/subject_tag.dart';
 import 'screens/assignments_screen.dart';
 import 'screens/calendar_screen.dart';
 import 'screens/classroom_sync_screen.dart';
+import 'screens/cloud_sync_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tags_screen.dart';
 import 'services/backup_service.dart';
 import 'services/calendar_service.dart';
 import 'services/classroom_calendar_service.dart';
+import 'services/cloud_sync_service.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
 import 'widgets/assignment_form_sheet.dart';
 import 'widgets/tag_editor_dialog.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await CloudSyncService.instance.initialize();
   runApp(const AssignmentTrackerApp());
 }
 
@@ -50,8 +56,13 @@ class _AssignmentTrackerAppState extends State<AssignmentTrackerApp> {
   }
 
   Future<void> _updateSettings(AppSettings updated) async {
+    final prev = _settings;
     setState(() => _settings = updated);
     await _db.saveAppSettings(updated);
+    if (prev.themeMode != updated.themeMode ||
+        prev.colorTheme != updated.colorTheme) {
+      unawaited(CloudSyncService.instance.pushAppearanceSettings(updated));
+    }
   }
 
   @override
@@ -87,13 +98,16 @@ class HomeShell extends StatefulWidget {
   State<HomeShell> createState() => _HomeShellState();
 }
 
-class _HomeShellState extends State<HomeShell> {
+class _HomeShellState extends State<HomeShell> with WidgetsBindingObserver {
   final _db = DatabaseHelper.instance;
   final _calendar = CalendarService.instance;
 
   int _currentIndex = 0;
   bool _isLoading = true;
   bool _isSyncingClassroom = false;
+  bool _isSyncingCloud = false;
+  bool _webBannerDismissed = false;
+  StreamSubscription<AuthState>? _authSub;
   List<SubjectTag> _tags = [];
   List<Assignment> _assignments = [];
   DateTime? _calendarFocusDate;
@@ -101,7 +115,72 @@ class _HomeShellState extends State<HomeShell> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _setupCloudSync();
     _loadData();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _authSub?.cancel();
+    CloudSyncService.instance.stopRealtime();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        CloudSyncService.instance.isSignedIn) {
+      unawaited(_triggerCloudSync(silent: true));
+    }
+  }
+
+  void _setupCloudSync() {
+    final stream = CloudSyncService.instance.authStateChanges;
+    if (stream != null) {
+      _authSub = stream.listen((authState) {
+        if (authState.session != null) {
+          CloudSyncService.instance.startRealtime(
+            onRemoteChange: () => unawaited(_triggerCloudSync(silent: true)),
+          );
+          if (authState.event == AuthChangeEvent.signedIn) {
+            unawaited(_triggerCloudSync(silent: true));
+          }
+        } else {
+          CloudSyncService.instance.stopRealtime();
+        }
+        if (mounted) setState(() {});
+      });
+    }
+
+    if (CloudSyncService.instance.isSignedIn) {
+      CloudSyncService.instance.startRealtime(
+        onRemoteChange: () => unawaited(_triggerCloudSync(silent: true)),
+      );
+      unawaited(_triggerCloudSync(silent: true));
+    }
+  }
+
+  Future<void> _triggerCloudSync({bool silent = false}) async {
+    if (!CloudSyncService.instance.isSignedIn || _isSyncingCloud) return;
+    if (mounted) setState(() => _isSyncingCloud = true);
+
+    final result = await CloudSyncService.instance.syncNow();
+    if (!mounted) return;
+
+    setState(() => _isSyncingCloud = false);
+    if (result.success) {
+      await _loadData();
+      await widget.onReloadSettings();
+      if (!silent) {
+        _showSnack(
+          'Synced ${result.syncedAssignments} assignment${result.syncedAssignments == 1 ? '' : 's'}',
+        );
+      }
+    } else if (!silent) {
+      _showSnack(result.message ?? 'Cloud sync failed.');
+    }
   }
 
   Future<void> _loadData() async {
@@ -125,6 +204,7 @@ class _HomeShellState extends State<HomeShell> {
   }
 
   void _syncHomeWidget() {
+    if (kIsWeb) return;
     final brightness =
         WidgetsBinding.instance.platformDispatcher.platformBrightness;
     HomeWidgetService.instance.syncWidget(
@@ -160,6 +240,7 @@ class _HomeShellState extends State<HomeShell> {
       final saved = await _db.insertSubjectTag(tag);
       await _loadData();
       _showSnack('Added subject "${saved.name}"');
+      unawaited(_triggerCloudSync(silent: true));
       return saved;
     } catch (_) {
       _showSnack('A subject with that name already exists.');
@@ -184,6 +265,7 @@ class _HomeShellState extends State<HomeShell> {
       await _db.updateSubjectTag(updated);
       await _loadData();
       _showSnack('Updated subject "${updated.name}"');
+      unawaited(_triggerCloudSync(silent: true));
     } catch (_) {
       _showSnack('Could not update subject tag.');
     }
@@ -222,6 +304,7 @@ class _HomeShellState extends State<HomeShell> {
     await _db.deleteSubjectTag(tag.id!);
     await _loadData();
     _showSnack('Deleted subject "${tag.name}"');
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleAddAssignment({DateTime? initialDate}) async {
@@ -262,6 +345,7 @@ class _HomeShellState extends State<HomeShell> {
     }
 
     await _loadData();
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleEditAssignment(Assignment existing) async {
@@ -307,6 +391,7 @@ class _HomeShellState extends State<HomeShell> {
 
     await _db.updateAssignment(updated);
     await _loadData();
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleToggleComplete(Assignment assignment) async {
@@ -318,6 +403,7 @@ class _HomeShellState extends State<HomeShell> {
           ? 'Marked "${updated.title}" completed'
           : 'Marked "${updated.title}" pending',
     );
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleToggleSubtask(
@@ -331,6 +417,7 @@ class _HomeShellState extends State<HomeShell> {
     final updated = assignment.copyWith(subtasks: nextSubtasks);
     await _db.updateAssignment(updated);
     await _loadData();
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleQuickDeleteAssignment(Assignment assignment) async {
@@ -340,6 +427,7 @@ class _HomeShellState extends State<HomeShell> {
     }
     await _db.deleteAssignment(assignment.id!);
     await _loadData();
+    unawaited(_triggerCloudSync(silent: true));
 
     if (!mounted) return;
     ScaffoldMessenger.of(context)
@@ -351,8 +439,22 @@ class _HomeShellState extends State<HomeShell> {
           action: SnackBarAction(
             label: 'UNDO',
             onPressed: () async {
-              await _db.insertAssignment(assignment);
+              if (assignment.syncId != null && assignment.syncId!.isNotEmpty) {
+                await _db.clearPendingDeletions([
+                  SyncDeletionRecord(
+                    entityType: 'assignment',
+                    syncId: assignment.syncId!,
+                    deletedAtMillis: 0,
+                  ),
+                ]);
+              }
+              await _db.insertAssignment(
+                assignment.copyWith(
+                  updatedAtMillis: DateTime.now().millisecondsSinceEpoch,
+                ),
+              );
               await _loadData();
+              unawaited(_triggerCloudSync(silent: true));
             },
           ),
         ),
@@ -393,6 +495,7 @@ class _HomeShellState extends State<HomeShell> {
     await _db.deleteAssignment(assignment.id!);
     await _loadData();
     _showSnack('Deleted "${assignment.title}"');
+    unawaited(_triggerCloudSync(silent: true));
   }
 
   Future<void> _handleExportBackup() async {
@@ -579,6 +682,7 @@ class _HomeShellState extends State<HomeShell> {
       await widget.onReloadSettings();
     }
     await _loadData();
+    unawaited(_triggerCloudSync(silent: true));
 
     final skippedNote = summary.duplicatesSkipped > 0
         ? ' (${summary.duplicatesSkipped} duplicate${summary.duplicatesSkipped == 1 ? '' : 's'} skipped)'
@@ -594,7 +698,24 @@ class _HomeShellState extends State<HomeShell> {
   ) async {
     final summary = await _db.importCalendarEvents(events);
     await _loadData();
+    if (summary.importedCount > 0 || summary.tagsAdded > 0) {
+      unawaited(_triggerCloudSync(silent: true));
+    }
     return summary;
+  }
+
+  Future<void> _handleOpenCloudSync() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => CloudSyncScreen(
+          lastSyncMillis: widget.settings.cloudLastSyncMillis,
+          onSyncCompleted: () async {
+            await _loadData();
+            await widget.onReloadSettings();
+          },
+        ),
+      ),
+    );
   }
 
   Future<void> _handleOpenClassroomSync() async {
@@ -697,12 +818,187 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Widget _buildCloudStatusPill(BuildContext context) {
+    final colorScheme = Theme.of(context).colorScheme;
+    final isSignedIn = CloudSyncService.instance.isSignedIn;
+
+    final String label;
+    final String tooltip;
+    final IconData icon;
+    if (isSignedIn) {
+      label = _isSyncingCloud ? 'Syncing' : 'Synced';
+      tooltip = 'Cloud Sync connected — tap to sync now';
+      icon = Icons.cloud_done_outlined;
+    } else if (kIsWeb) {
+      label = 'Sign In';
+      tooltip = 'Sign in to sync assignments with your phone';
+      icon = Icons.cloud_outlined;
+    } else {
+      label = 'Offline';
+      tooltip = 'Offline mode — tap to set up Cloud Sync';
+      icon = Icons.offline_pin_rounded;
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(right: 16),
+      child: Tooltip(
+        message: tooltip,
+        child: InkWell(
+          borderRadius: BorderRadius.circular(20),
+          onTap: isSignedIn
+              ? (_isSyncingCloud ? null : () => _triggerCloudSync(silent: false))
+              : _handleOpenCloudSync,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            decoration: BoxDecoration(
+              color: colorScheme.primary.withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                if (isSignedIn && _isSyncingCloud)
+                  SizedBox(
+                    width: 14,
+                    height: 14,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: colorScheme.primary,
+                    ),
+                  )
+                else
+                  Icon(icon, size: 15, color: colorScheme.primary),
+                const SizedBox(width: 5),
+                Text(
+                  label,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: colorScheme.primary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final titles = ['Assignments', 'Calendar', 'Subjects', 'Settings'];
+    final isWide = MediaQuery.sizeOf(context).width >= 760;
+    final showWebSignInBanner =
+        kIsWeb && !CloudSyncService.instance.isSignedIn && !_webBannerDismissed;
+
+    final indexedContent = IndexedStack(
+      index: _currentIndex,
+      children: [
+        AssignmentsScreen(
+          assignments: _assignments,
+          tags: _tags,
+          onToggleComplete: _handleToggleComplete,
+          onEdit: _handleEditAssignment,
+          onDelete: _handleDeleteAssignment,
+          onSwipeDelete: _handleQuickDeleteAssignment,
+          onToggleSubtask: _handleToggleSubtask,
+          onSyncToCalendar: _handleSyncToCalendar,
+          isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
+          colorTheme: widget.settings.colorTheme,
+        ),
+        CalendarScreen(
+          assignments: _assignments,
+          tags: _tags,
+          onAddForDate: (date) => _handleAddAssignment(initialDate: date),
+          onToggleComplete: _handleToggleComplete,
+          onEdit: _handleEditAssignment,
+          onDelete: _handleDeleteAssignment,
+          onSwipeDelete: _handleQuickDeleteAssignment,
+          onToggleSubtask: _handleToggleSubtask,
+          onSyncToCalendar: _handleSyncToCalendar,
+          isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
+          focusDate: _calendarFocusDate,
+        ),
+        TagsScreen(
+          tags: _tags,
+          assignments: _assignments,
+          onAddTag: _handleAddTag,
+          onEditTag: _handleEditTag,
+          onDeleteTag: _handleDeleteTag,
+        ),
+        SettingsScreen(
+          settings: widget.settings,
+          assignments: _assignments,
+          tags: _tags,
+          onSettingsChanged: widget.onSettingsChanged,
+          onExportBackup: _handleExportBackup,
+          onImportBackup: _handleImportBackup,
+          onOpenClassroomSync: _handleOpenClassroomSync,
+          onOpenCloudSync: _handleOpenCloudSync,
+          cloudUserEmail: CloudSyncService.instance.currentUserEmail,
+        ),
+      ],
+    );
+
+    final mainContent = showWebSignInBanner
+        ? Column(
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+                child: Material(
+                  color: Theme.of(context)
+                      .colorScheme
+                      .primaryContainer
+                      .withValues(alpha: 0.55),
+                  borderRadius: BorderRadius.circular(14),
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Icon(
+                          Icons.cloud_sync_outlined,
+                          size: 20,
+                          color: Theme.of(context).colorScheme.onPrimaryContainer,
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Sign in to sync your assignments with your Android phone.',
+                            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                  color: Theme.of(context)
+                                      .colorScheme
+                                      .onPrimaryContainer,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _handleOpenCloudSync,
+                          child: const Text('Sign In'),
+                        ),
+                        IconButton(
+                          tooltip: 'Dismiss',
+                          visualDensity: VisualDensity.compact,
+                          onPressed: () =>
+                              setState(() => _webBannerDismissed = true),
+                          icon: const Icon(Icons.close, size: 18),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              Expanded(child: indexedContent),
+            ],
+          )
+        : indexedContent;
 
     return Scaffold(
-      extendBody: true,
+      extendBody: !isWide,
       appBar: AppBar(
         titleSpacing: 16,
         title: Row(
@@ -729,7 +1025,8 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
-          if ((_currentIndex == 0 || _currentIndex == 1) &&
+          if (!kIsWeb &&
+              (_currentIndex == 0 || _currentIndex == 1) &&
               widget.settings.classroomCalendarIds.isNotEmpty)
             IconButton(
               tooltip: 'Sync Google Classroom Calendar',
@@ -742,90 +1039,58 @@ class _HomeShellState extends State<HomeShell> {
                     )
                   : const Icon(Icons.sync_rounded),
             ),
-          Padding(
-            padding: const EdgeInsets.only(right: 16),
-            child: Tooltip(
-              message: '100% Offline — stored locally on your device',
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.primary.withValues(alpha: 0.14),
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.offline_pin_rounded,
-                      size: 15,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                    const SizedBox(width: 4),
-                    Text(
-                      'Offline',
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: Theme.of(context).colorScheme.primary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
+          _buildCloudStatusPill(context),
         ],
       ),
       body: _isLoading
           ? const Center(child: CircularProgressIndicator())
-          : IndexedStack(
-              index: _currentIndex,
-              children: [
-                AssignmentsScreen(
-                  assignments: _assignments,
-                  tags: _tags,
-                  onToggleComplete: _handleToggleComplete,
-                  onEdit: _handleEditAssignment,
-                  onDelete: _handleDeleteAssignment,
-                  onSwipeDelete: _handleQuickDeleteAssignment,
-                  onToggleSubtask: _handleToggleSubtask,
-                  onSyncToCalendar: _handleSyncToCalendar,
-                  isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
-                  colorTheme: widget.settings.colorTheme,
-                ),
-                CalendarScreen(
-                  assignments: _assignments,
-                  tags: _tags,
-                  onAddForDate: (date) => _handleAddAssignment(initialDate: date),
-                  onToggleComplete: _handleToggleComplete,
-                  onEdit: _handleEditAssignment,
-                  onDelete: _handleDeleteAssignment,
-                  onSwipeDelete: _handleQuickDeleteAssignment,
-                  onToggleSubtask: _handleToggleSubtask,
-                  onSyncToCalendar: _handleSyncToCalendar,
-                  isInAppCalendarOnly: widget.settings.isInAppCalendarOnly,
-                  focusDate: _calendarFocusDate,
-                ),
-                TagsScreen(
-                  tags: _tags,
-                  assignments: _assignments,
-                  onAddTag: _handleAddTag,
-                  onEditTag: _handleEditTag,
-                  onDeleteTag: _handleDeleteTag,
-                ),
-                SettingsScreen(
-                  settings: widget.settings,
-                  assignments: _assignments,
-                  tags: _tags,
-                  onSettingsChanged: widget.onSettingsChanged,
-                  onExportBackup: _handleExportBackup,
-                  onImportBackup: _handleImportBackup,
-                  onOpenClassroomSync: _handleOpenClassroomSync,
-                ),
-              ],
-            ),
+          : isWide
+              ? Row(
+                  children: [
+                    NavigationRail(
+                      selectedIndex: _currentIndex,
+                      onDestinationSelected: (index) =>
+                          setState(() => _currentIndex = index),
+                      labelType: NavigationRailLabelType.all,
+                      destinations: const [
+                        NavigationRailDestination(
+                          icon: Icon(Icons.assignment_outlined),
+                          selectedIcon: Icon(Icons.assignment_rounded),
+                          label: Text('Assignments'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.calendar_month_outlined),
+                          selectedIcon: Icon(Icons.calendar_month_rounded),
+                          label: Text('Calendar'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.menu_book_outlined),
+                          selectedIcon: Icon(Icons.menu_book_rounded),
+                          label: Text('Subjects'),
+                        ),
+                        NavigationRailDestination(
+                          icon: Icon(Icons.settings_outlined),
+                          selectedIcon: Icon(Icons.settings_rounded),
+                          label: Text('Settings'),
+                        ),
+                      ],
+                    ),
+                    const VerticalDivider(width: 1),
+                    Expanded(
+                      child: Center(
+                        child: ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 960),
+                          child: mainContent,
+                        ),
+                      ),
+                    ),
+                  ],
+                )
+              : mainContent,
       floatingActionButton: _buildFab(),
-      bottomNavigationBar: SafeArea(
+      bottomNavigationBar: isWide
+          ? null
+          : SafeArea(
         top: false,
         child: Padding(
           padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),

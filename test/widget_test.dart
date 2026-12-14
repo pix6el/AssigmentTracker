@@ -8,12 +8,15 @@ import 'package:assignment_tracker/models/subject_tag.dart';
 import 'package:assignment_tracker/models/widget_config.dart';
 import 'package:assignment_tracker/screens/assignments_screen.dart';
 import 'package:assignment_tracker/screens/classroom_sync_screen.dart';
+import 'package:assignment_tracker/screens/cloud_sync_screen.dart';
 import 'package:assignment_tracker/screens/settings_screen.dart';
 import 'package:assignment_tracker/screens/widget_customizer_screen.dart';
 import 'package:assignment_tracker/services/backup_service.dart';
 import 'package:assignment_tracker/services/classroom_calendar_service.dart';
+import 'package:assignment_tracker/services/cloud_sync_service.dart';
 import 'package:assignment_tracker/services/home_widget_service.dart';
 import 'package:assignment_tracker/services/notification_service.dart';
+import 'package:assignment_tracker/utils/sync_uuid.dart';
 
 void main() {
   test('SubjectTag round-trips to and from Map', () {
@@ -831,5 +834,148 @@ void main() {
       find.text('Imported 1 assignment, 1 subject added'),
       findsOneWidget,
     );
+  });
+
+  test('SubjectTag and Assignment round-trip syncId and updatedAtMillis', () {
+    const tag = SubjectTag(
+      id: 2,
+      name: 'Chemistry',
+      colorValue: 0xFF00897B,
+      syncId: '11111111-2222-4333-8444-555555555555',
+      updatedAtMillis: 1700000123456,
+    );
+    final restoredTag = SubjectTag.fromMap(tag.toMap());
+    expect(restoredTag.syncId, '11111111-2222-4333-8444-555555555555');
+    expect(restoredTag.updatedAtMillis, 1700000123456);
+
+    final now = DateTime.now();
+    final assignment = Assignment(
+      id: 9,
+      title: 'Titration Lab',
+      deadline: now.add(const Duration(days: 2)),
+      createdAt: now,
+      syncId: 'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+      updatedAtMillis: 1700000999999,
+    );
+    final restoredAssignment = Assignment.fromMap(assignment.toMap());
+    expect(
+      restoredAssignment.syncId,
+      'aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee',
+    );
+    expect(restoredAssignment.updatedAtMillis, 1700000999999);
+  });
+
+  test('AppSettings round-trips cloudLastSyncMillis and clearCloudLastSync', () {
+    const settings = AppSettings(cloudLastSyncMillis: 1700000500000);
+    final restored = AppSettings.fromKeyValues(settings.toKeyValues());
+    expect(restored.cloudLastSyncMillis, 1700000500000);
+
+    final cleared = settings.copyWith(clearCloudLastSync: true);
+    expect(cleared.cloudLastSyncMillis, isNull);
+  });
+
+  test('generateSyncUuid produces valid unique UUID v4 strings', () {
+    final uuidRegex = RegExp(
+      r'^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$',
+    );
+    final first = generateSyncUuid();
+    final second = generateSyncUuid();
+    expect(uuidRegex.hasMatch(first), isTrue);
+    expect(uuidRegex.hasMatch(second), isTrue);
+    expect(first, isNot(equals(second)));
+  });
+
+  testWidgets('SettingsScreen renders Cloud Sync (Phone & PC) and triggers callback', (
+    tester,
+  ) async {
+    var opened = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsScreen(
+            settings: const AppSettings(),
+            onSettingsChanged: (_) {},
+            onOpenCloudSync: () => opened = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Cloud Sync (Phone & PC)'), findsOneWidget);
+    await tester.tap(find.text('Cloud Sync (Phone & PC)'));
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+  });
+
+  testWidgets('CloudSyncScreen handles Sign In, Create Account, Sync Now, and Sign Out', (
+    tester,
+  ) async {
+    String? signedInEmail;
+    var syncCalled = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudSyncScreen(
+          isSignedInOverride: false,
+          onSignIn: (email, password) async {
+            signedInEmail = email;
+            return const CloudAuthResult(success: true);
+          },
+          onSyncNow: () async {
+            syncCalled = true;
+            return const CloudSyncResult(
+              success: true,
+              syncedTags: 3,
+              syncedAssignments: 5,
+            );
+          },
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('Sign In'), findsOneWidget);
+    expect(find.text('Create Account'), findsOneWidget);
+
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Email'),
+      'student@example.com',
+    );
+    await tester.enterText(
+      find.widgetWithText(TextFormField, 'Password'),
+      'secret123',
+    );
+    await tester.tap(find.text('Sign In & Sync'));
+    await tester.pumpAndSettle();
+
+    expect(signedInEmail, 'student@example.com');
+    expect(syncCalled, isTrue);
+    expect(find.text('Connected'), findsOneWidget);
+    expect(find.text('Sync Now'), findsOneWidget);
+    expect(find.text('Sign Out'), findsOneWidget);
+
+    var signedOut = false;
+    await tester.pumpWidget(
+      MaterialApp(
+        home: CloudSyncScreen(
+          isSignedInOverride: true,
+          userEmailOverride: 'student@example.com',
+          lastSyncMillis: 1700000000000,
+          onSignOut: () async => signedOut = true,
+          onSyncNow: () async => const CloudSyncResult(
+            success: true,
+            syncedTags: 2,
+            syncedAssignments: 4,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Sign Out'));
+    await tester.pumpAndSettle();
+    expect(signedOut, isTrue);
   });
 }

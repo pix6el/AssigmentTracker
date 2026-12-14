@@ -54,6 +54,7 @@ class AppSettings {
   final List<String> classroomCalendarIds;
   final int classroomSyncPastDays;
   final int? classroomLastSyncMillis;
+  final int? cloudLastSyncMillis;
 
   const AppSettings({
     this.themeMode = ThemeMode.system,
@@ -64,6 +65,7 @@ class AppSettings {
     this.classroomCalendarIds = const [],
     this.classroomSyncPastDays = 7,
     this.classroomLastSyncMillis,
+    this.cloudLastSyncMillis,
   });
 
   bool get isInAppCalendarOnly => calendarMode == CalendarAppMode.inAppOnly;
@@ -89,6 +91,8 @@ class AppSettings {
     int? classroomSyncPastDays,
     int? classroomLastSyncMillis,
     bool clearClassroomLastSync = false,
+    int? cloudLastSyncMillis,
+    bool clearCloudLastSync = false,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -102,6 +106,9 @@ class AppSettings {
       classroomLastSyncMillis: clearClassroomLastSync
           ? null
           : (classroomLastSyncMillis ?? this.classroomLastSyncMillis),
+      cloudLastSyncMillis: clearCloudLastSync
+          ? null
+          : (cloudLastSyncMillis ?? this.cloudLastSyncMillis),
     );
   }
 
@@ -114,6 +121,8 @@ class AppSettings {
       'classroom_sync_past_days': classroomSyncPastDays.toString(),
       if (classroomLastSyncMillis != null)
         'classroom_last_sync_millis': classroomLastSyncMillis.toString(),
+      if (cloudLastSyncMillis != null)
+        'cloud_last_sync_millis': cloudLastSyncMillis.toString(),
       ...widgetConfig.toKeyValues(),
       ...notificationSettings.toKeyValues(),
     };
@@ -142,6 +151,9 @@ class AppSettings {
     final parsedLastSync = int.tryParse(
       values['classroom_last_sync_millis'] ?? '',
     );
+    final parsedCloudLastSync = int.tryParse(
+      values['cloud_last_sync_millis'] ?? '',
+    );
 
     return AppSettings(
       themeMode: themeMode,
@@ -152,6 +164,7 @@ class AppSettings {
       classroomCalendarIds: parsedCalendarIds,
       classroomSyncPastDays: parsedPastDays,
       classroomLastSyncMillis: parsedLastSync,
+      cloudLastSyncMillis: parsedCloudLastSync,
     );
   }
 }

@@ -4,11 +4,15 @@ class SubjectTag {
   final int? id;
   final String name;
   final int colorValue;
+  final String? syncId;
+  final int updatedAtMillis;
 
   const SubjectTag({
     this.id,
     required this.name,
     required this.colorValue,
+    this.syncId,
+    this.updatedAtMillis = 0,
   });
 
   Color get color => Color(colorValue);
@@ -17,11 +21,15 @@ class SubjectTag {
     int? id,
     String? name,
     int? colorValue,
+    String? syncId,
+    int? updatedAtMillis,
   }) {
     return SubjectTag(
       id: id ?? this.id,
       name: name ?? this.name,
       colorValue: colorValue ?? this.colorValue,
+      syncId: syncId ?? this.syncId,
+      updatedAtMillis: updatedAtMillis ?? this.updatedAtMillis,
     );
   }
 
@@ -30,6 +38,8 @@ class SubjectTag {
       if (id != null) 'id': id,
       'name': name,
       'color_value': colorValue,
+      'sync_id': syncId,
+      'updated_at_millis': updatedAtMillis,
     };
   }
 
@@ -38,6 +48,8 @@ class SubjectTag {
       id: map['id'] as int?,
       name: map['name'] as String,
       colorValue: map['color_value'] as int,
+      syncId: map['sync_id'] as String?,
+      updatedAtMillis: (map['updated_at_millis'] as num?)?.toInt() ?? 0,
     );
   }
 }

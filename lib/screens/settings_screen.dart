@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 
@@ -16,6 +17,8 @@ class SettingsScreen extends StatelessWidget {
   final Future<void> Function()? onExportBackup;
   final Future<void> Function()? onImportBackup;
   final VoidCallback? onOpenClassroomSync;
+  final VoidCallback? onOpenCloudSync;
+  final String? cloudUserEmail;
 
   const SettingsScreen({
     super.key,
@@ -26,7 +29,22 @@ class SettingsScreen extends StatelessWidget {
     this.onExportBackup,
     this.onImportBackup,
     this.onOpenClassroomSync,
+    this.onOpenCloudSync,
+    this.cloudUserEmail,
   });
+
+  String _cloudSyncSubtitle() {
+    final email = cloudUserEmail;
+    if (email == null || email.isEmpty) {
+      return 'Sign in to sync between your phone and PC browser';
+    }
+    final lastSync = settings.cloudLastSyncMillis;
+    if (lastSync == null) return '$email • Connected';
+    final formatted = DateFormat('MMM d, h:mm a').format(
+      DateTime.fromMillisecondsSinceEpoch(lastSync),
+    );
+    return '$email • Synced $formatted';
+  }
 
   String _classroomSyncSubtitle() {
     final count = settings.classroomCalendarIds.length;
@@ -117,6 +135,12 @@ class SettingsScreen extends StatelessWidget {
             title: '9. Sync Google Classroom (Offline)',
             description:
                 'Go to Settings → Google Classroom Calendar Sync to import assignment due dates directly from your phone\'s synced Classroom calendars — 100% offline with automatic subject tags and duplicate protection.',
+          ),
+          (
+            icon: Icons.cloud_sync_outlined,
+            title: '10. Cloud Sync (Phone & PC)',
+            description:
+                'Optionally sign in under Settings → Cloud Sync (Phone & PC) to keep your assignments, subtasks, subjects, and theme synced in real time with your PC browser.',
           ),
         ];
 
@@ -299,6 +323,12 @@ class SettingsScreen extends StatelessWidget {
               text:
                   'Offline Google Classroom Calendar sync via your phone\'s synced calendars',
             ),
+            const SizedBox(height: 8),
+            const _AboutFeatureRow(
+              icon: Icons.cloud_sync_outlined,
+              text:
+                  'Optional Cloud Sync to view and manage tasks on your PC browser',
+            ),
           ],
         ),
         actions: [
@@ -322,6 +352,42 @@ class SettingsScreen extends StatelessWidget {
         // ---- Quick Status Overview ----
         _SettingsOverviewCard(settings: settings),
         const SizedBox(height: 20),
+
+        // ---- 0. Cloud Sync (Phone & PC) ----
+        const _SectionHeader(
+          icon: Icons.cloud_sync_outlined,
+          title: 'Cloud Sync',
+        ),
+        const SizedBox(height: 8),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: colorScheme.outlineVariant),
+          ),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: colorScheme.primaryContainer,
+              child: Icon(
+                cloudUserEmail != null && cloudUserEmail!.isNotEmpty
+                    ? Icons.cloud_done_outlined
+                    : Icons.cloud_sync_outlined,
+                size: 20,
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+            title: const Text(
+              'Cloud Sync (Phone & PC)',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(_cloudSyncSubtitle()),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenCloudSync,
+          ),
+        ),
+        const SizedBox(height: 22),
 
         // ---- 1. Appearance ----
         const _SectionHeader(
@@ -488,116 +554,118 @@ class SettingsScreen extends StatelessWidget {
 
         const SizedBox(height: 22),
 
-        // ---- 2. Calendar ----
-        const _SectionHeader(
-          icon: Icons.calendar_month_outlined,
-          title: 'Calendar',
-        ),
-        const SizedBox(height: 8),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: colorScheme.outlineVariant),
+        if (!kIsWeb) ...[
+          // ---- 2. Calendar ----
+          const _SectionHeader(
+            icon: Icons.calendar_month_outlined,
+            title: 'Calendar',
           ),
-          child: Column(
-            children: [
-              _CalendarOptionTile(
-                icon: Icons.calendar_view_month_outlined,
-                title: 'In-App Calendar',
-                subtitle: 'Keep deadlines inside this app\'s Calendar tab.',
-                selected: settings.calendarMode == CalendarAppMode.inAppOnly,
-                onTap: () {
-                  onSettingsChanged(
-                    settings.copyWith(calendarMode: CalendarAppMode.inAppOnly),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              _CalendarOptionTile(
-                icon: Icons.phone_android_outlined,
-                title: 'Default Android Calendar',
-                subtitle: 'Open your phone\'s default Calendar app.',
-                selected:
-                    settings.calendarMode == CalendarAppMode.defaultAndroid,
-                onTap: () {
-                  onSettingsChanged(
-                    settings.copyWith(
-                      calendarMode: CalendarAppMode.defaultAndroid,
-                    ),
-                  );
-                },
-              ),
-              const Divider(height: 1),
-              _CalendarOptionTile(
-                icon: Icons.open_in_new_outlined,
-                title: 'Ask Every Time',
-                subtitle: 'Choose Google Calendar or any app each time.',
-                selected: settings.calendarMode == CalendarAppMode.askEveryTime,
-                onTap: () {
-                  onSettingsChanged(
-                    settings.copyWith(
-                      calendarMode: CalendarAppMode.askEveryTime,
-                    ),
-                  );
-                },
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 10),
-        Card(
-          margin: EdgeInsets.zero,
-          elevation: 0,
-          clipBehavior: Clip.antiAlias,
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(20),
-            side: BorderSide(color: colorScheme.outlineVariant),
-          ),
-          child: ListTile(
-            leading: CircleAvatar(
-              backgroundColor: colorScheme.primaryContainer,
-              child: Icon(
-                Icons.school_outlined,
-                size: 20,
-                color: colorScheme.onPrimaryContainer,
-              ),
+          const SizedBox(height: 8),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: colorScheme.outlineVariant),
             ),
-            title: const Text(
-              'Google Classroom Calendar Sync',
-              style: TextStyle(fontWeight: FontWeight.w600),
+            child: Column(
+              children: [
+                _CalendarOptionTile(
+                  icon: Icons.calendar_view_month_outlined,
+                  title: 'In-App Calendar',
+                  subtitle: 'Keep deadlines inside this app\'s Calendar tab.',
+                  selected: settings.calendarMode == CalendarAppMode.inAppOnly,
+                  onTap: () {
+                    onSettingsChanged(
+                      settings.copyWith(calendarMode: CalendarAppMode.inAppOnly),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                _CalendarOptionTile(
+                  icon: Icons.phone_android_outlined,
+                  title: 'Default Android Calendar',
+                  subtitle: 'Open your phone\'s default Calendar app.',
+                  selected:
+                      settings.calendarMode == CalendarAppMode.defaultAndroid,
+                  onTap: () {
+                    onSettingsChanged(
+                      settings.copyWith(
+                        calendarMode: CalendarAppMode.defaultAndroid,
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+                _CalendarOptionTile(
+                  icon: Icons.open_in_new_outlined,
+                  title: 'Ask Every Time',
+                  subtitle: 'Choose Google Calendar or any app each time.',
+                  selected: settings.calendarMode == CalendarAppMode.askEveryTime,
+                  onTap: () {
+                    onSettingsChanged(
+                      settings.copyWith(
+                        calendarMode: CalendarAppMode.askEveryTime,
+                      ),
+                    );
+                  },
+                ),
+              ],
             ),
-            subtitle: Text(_classroomSyncSubtitle()),
-            trailing: const Icon(Icons.chevron_right),
-            onTap: onOpenClassroomSync,
           ),
-        ),
+          const SizedBox(height: 10),
+          Card(
+            margin: EdgeInsets.zero,
+            elevation: 0,
+            clipBehavior: Clip.antiAlias,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(20),
+              side: BorderSide(color: colorScheme.outlineVariant),
+            ),
+            child: ListTile(
+              leading: CircleAvatar(
+                backgroundColor: colorScheme.primaryContainer,
+                child: Icon(
+                  Icons.school_outlined,
+                  size: 20,
+                  color: colorScheme.onPrimaryContainer,
+                ),
+              ),
+              title: const Text(
+                'Google Classroom Calendar Sync',
+                style: TextStyle(fontWeight: FontWeight.w600),
+              ),
+              subtitle: Text(_classroomSyncSubtitle()),
+              trailing: const Icon(Icons.chevron_right),
+              onTap: onOpenClassroomSync,
+            ),
+          ),
 
-        const SizedBox(height: 22),
+          const SizedBox(height: 22),
 
-        // ---- 3. Notifications ----
-        const _SectionHeader(
-          icon: Icons.notifications_active_outlined,
-          title: 'Notifications',
-        ),
-        const SizedBox(height: 8),
-        _NotificationsCard(
-          notif: settings.notificationSettings,
-          onChanged: (nextNotif) {
-            onSettingsChanged(
-              settings.copyWith(notificationSettings: nextNotif),
-            );
-          },
-        ),
+          // ---- 3. Notifications ----
+          const _SectionHeader(
+            icon: Icons.notifications_active_outlined,
+            title: 'Notifications',
+          ),
+          const SizedBox(height: 8),
+          _NotificationsCard(
+            notif: settings.notificationSettings,
+            onChanged: (nextNotif) {
+              onSettingsChanged(
+                settings.copyWith(notificationSettings: nextNotif),
+              );
+            },
+          ),
 
-        const SizedBox(height: 22),
+          const SizedBox(height: 22),
+        ],
 
         // ---- 4. Home Widget & Data ----
         const _SectionHeader(
           icon: Icons.folder_copy_outlined,
-          title: 'Widget & Data',
+          title: kIsWeb ? 'Backup & Restore' : 'Widget & Data',
         ),
         const SizedBox(height: 8),
         Card(
@@ -610,39 +678,41 @@ class SettingsScreen extends StatelessWidget {
           ),
           child: Column(
             children: [
-              ListTile(
-                leading: CircleAvatar(
-                  backgroundColor: colorScheme.primaryContainer,
-                  child: Icon(
-                    Icons.dashboard_customize_outlined,
-                    size: 20,
-                    color: colorScheme.onPrimaryContainer,
-                  ),
-                ),
-                title: const Text(
-                  'Customize Home Widget',
-                  style: TextStyle(fontWeight: FontWeight.w600),
-                ),
-                subtitle: Text(
-                  '${settings.widgetConfig.title} • ${settings.widgetConfig.summary}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-                trailing: const Icon(Icons.chevron_right),
-                onTap: () {
-                  Navigator.of(context).push(
-                    MaterialPageRoute<void>(
-                      builder: (_) => WidgetCustomizerScreen(
-                        settings: settings,
-                        assignments: assignments,
-                        tags: tags,
-                        onSettingsChanged: onSettingsChanged,
-                      ),
+              if (!kIsWeb) ...[
+                ListTile(
+                  leading: CircleAvatar(
+                    backgroundColor: colorScheme.primaryContainer,
+                    child: Icon(
+                      Icons.dashboard_customize_outlined,
+                      size: 20,
+                      color: colorScheme.onPrimaryContainer,
                     ),
-                  );
-                },
-              ),
-              const Divider(height: 1),
+                  ),
+                  title: const Text(
+                    'Customize Home Widget',
+                    style: TextStyle(fontWeight: FontWeight.w600),
+                  ),
+                  subtitle: Text(
+                    '${settings.widgetConfig.title} • ${settings.widgetConfig.summary}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () {
+                    Navigator.of(context).push(
+                      MaterialPageRoute<void>(
+                        builder: (_) => WidgetCustomizerScreen(
+                          settings: settings,
+                          assignments: assignments,
+                          tags: tags,
+                          onSettingsChanged: onSettingsChanged,
+                        ),
+                      ),
+                    );
+                  },
+                ),
+                const Divider(height: 1),
+              ],
               ListTile(
                 leading: CircleAvatar(
                   backgroundColor: colorScheme.primaryContainer,
