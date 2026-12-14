@@ -51,6 +51,9 @@ class AppSettings {
   final CalendarAppMode calendarMode;
   final WidgetConfig widgetConfig;
   final NotificationSettings notificationSettings;
+  final List<String> classroomCalendarIds;
+  final int classroomSyncPastDays;
+  final int? classroomLastSyncMillis;
 
   const AppSettings({
     this.themeMode = ThemeMode.system,
@@ -58,6 +61,9 @@ class AppSettings {
     this.calendarMode = CalendarAppMode.inAppOnly,
     this.widgetConfig = const WidgetConfig(),
     this.notificationSettings = const NotificationSettings(),
+    this.classroomCalendarIds = const [],
+    this.classroomSyncPastDays = 7,
+    this.classroomLastSyncMillis,
   });
 
   bool get isInAppCalendarOnly => calendarMode == CalendarAppMode.inAppOnly;
@@ -79,6 +85,10 @@ class AppSettings {
     CalendarAppMode? calendarMode,
     WidgetConfig? widgetConfig,
     NotificationSettings? notificationSettings,
+    List<String>? classroomCalendarIds,
+    int? classroomSyncPastDays,
+    int? classroomLastSyncMillis,
+    bool clearClassroomLastSync = false,
   }) {
     return AppSettings(
       themeMode: themeMode ?? this.themeMode,
@@ -86,6 +96,12 @@ class AppSettings {
       calendarMode: calendarMode ?? this.calendarMode,
       widgetConfig: widgetConfig ?? this.widgetConfig,
       notificationSettings: notificationSettings ?? this.notificationSettings,
+      classroomCalendarIds: classroomCalendarIds ?? this.classroomCalendarIds,
+      classroomSyncPastDays:
+          classroomSyncPastDays ?? this.classroomSyncPastDays,
+      classroomLastSyncMillis: clearClassroomLastSync
+          ? null
+          : (classroomLastSyncMillis ?? this.classroomLastSyncMillis),
     );
   }
 
@@ -94,6 +110,10 @@ class AppSettings {
       'theme_mode': themeMode.name,
       'color_theme': colorTheme.name,
       'calendar_mode': calendarMode.name,
+      'classroom_calendar_ids': classroomCalendarIds.join(','),
+      'classroom_sync_past_days': classroomSyncPastDays.toString(),
+      if (classroomLastSyncMillis != null)
+        'classroom_last_sync_millis': classroomLastSyncMillis.toString(),
       ...widgetConfig.toKeyValues(),
       ...notificationSettings.toKeyValues(),
     };
@@ -107,12 +127,31 @@ class AppSettings {
       _ => ThemeMode.system,
     };
 
+    final rawCalendarIds = values['classroom_calendar_ids'] ?? '';
+    final parsedCalendarIds = rawCalendarIds
+        .split(',')
+        .map((id) => id.trim())
+        .where((id) => id.isNotEmpty)
+        .toList();
+
+    final rawPastDays = int.tryParse(values['classroom_sync_past_days'] ?? '');
+    final parsedPastDays = (rawPastDays == 0 || rawPastDays == 7 || rawPastDays == 30)
+        ? rawPastDays!
+        : 7;
+
+    final parsedLastSync = int.tryParse(
+      values['classroom_last_sync_millis'] ?? '',
+    );
+
     return AppSettings(
       themeMode: themeMode,
       colorTheme: AppColorTheme.fromName(values['color_theme']),
       calendarMode: CalendarAppMode.fromName(values['calendar_mode']),
       widgetConfig: WidgetConfig.fromKeyValues(values),
       notificationSettings: NotificationSettings.fromKeyValues(values),
+      classroomCalendarIds: parsedCalendarIds,
+      classroomSyncPastDays: parsedPastDays,
+      classroomLastSyncMillis: parsedLastSync,
     );
   }
 }

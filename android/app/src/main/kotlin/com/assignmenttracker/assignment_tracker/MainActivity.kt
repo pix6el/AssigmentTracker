@@ -28,10 +28,13 @@ class MainActivity : FlutterActivity() {
         private const val NOTIFICATION_PERMISSION_REQUEST_CODE = 1043
         private const val BACKUP_EXPORT_REQUEST_CODE = 1044
         private const val BACKUP_IMPORT_REQUEST_CODE = 1045
+        private const val CALENDAR_READ_PERMISSION_REQUEST_CODE = 1046
     }
 
     private var pendingCall: MethodCall? = null
     private var pendingResult: MethodChannel.Result? = null
+    private var pendingReadCalendarCall: MethodCall? = null
+    private var pendingReadCalendarResult: MethodChannel.Result? = null
     private var pendingNotificationResult: MethodChannel.Result? = null
     private var pendingTestNotification: Boolean = false
     private var pendingBackupResult: MethodChannel.Result? = null
@@ -49,6 +52,8 @@ class MainActivity : FlutterActivity() {
                     "openCalendarInsert" -> handleOpenCalendarInsert(call, result)
                     "getCalendarApps" -> handleGetCalendarApps(result)
                     "getWritableCalendars" -> handleGetWritableCalendars(call, result)
+                    "getReadableCalendars" -> handleGetReadableCalendars(call, result)
+                    "getCalendarEvents" -> handleGetCalendarEvents(call, result)
                     else -> result.notImplemented()
                 }
             }
@@ -287,6 +292,21 @@ class MainActivity : FlutterActivity() {
         result.success(false)
     }
 
+    private fun hasReadCalendarPermission(): Boolean {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return true
+        return checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
+            PackageManager.PERMISSION_GRANTED
+    }
+
+    private fun requestReadCalendarPermission(call: MethodCall, result: MethodChannel.Result) {
+        pendingReadCalendarCall = call
+        pendingReadCalendarResult = result
+        requestPermissions(
+            arrayOf(Manifest.permission.READ_CALENDAR),
+            CALENDAR_READ_PERMISSION_REQUEST_CODE
+        )
+    }
+
     private fun hasCalendarPermissions(): Boolean {
         val readGranted = checkSelfPermission(Manifest.permission.READ_CALENDAR) ==
             PackageManager.PERMISSION_GRANTED
@@ -329,6 +349,45 @@ class MainActivity : FlutterActivity() {
                 )
             }
             notifResult?.success(granted)
+            return
+        }
+        if (requestCode == CALENDAR_READ_PERMISSION_REQUEST_CODE) {
+            val call = pendingReadCalendarCall
+            val result = pendingReadCalendarResult
+            pendingReadCalendarCall = null
+            pendingReadCalendarResult = null
+
+            if (call != null && result != null) {
+                val granted = grantResults.isNotEmpty() &&
+                    grantResults[0] == PackageManager.PERMISSION_GRANTED
+                when (call.method) {
+                    "getReadableCalendars" -> {
+                        if (granted) {
+                            performGetReadableCalendars(result)
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "status" to "permission_denied",
+                                    "calendars" to emptyList<Map<String, Any>>()
+                                )
+                            )
+                        }
+                    }
+                    "getCalendarEvents" -> {
+                        if (granted) {
+                            performGetCalendarEvents(call, result)
+                        } else {
+                            result.success(
+                                mapOf(
+                                    "status" to "permission_denied",
+                                    "events" to emptyList<Map<String, Any>>()
+                                )
+                            )
+                        }
+                    }
+                    else -> result.notImplemented()
+                }
+            }
             return
         }
         if (requestCode == CALENDAR_PERMISSION_REQUEST_CODE) {
@@ -466,6 +525,261 @@ class MainActivity : FlutterActivity() {
             }
         }
         return calendars
+    }
+
+    private fun handleGetReadableCalendars(call: MethodCall, result: MethodChannel.Result) {
+        val requestPermission = call.argument<Boolean>("requestPermission") ?: true
+        if (!hasReadCalendarPermission()) {
+            if (requestPermission) {
+                requestReadCalendarPermission(call, result)
+            } else {
+                result.success(
+                    mapOf(
+                        "status" to "permission_denied",
+                        "calendars" to emptyList<Map<String, Any>>()
+                    )
+                )
+            }
+            return
+        }
+        performGetReadableCalendars(result)
+    }
+
+    private fun performGetReadableCalendars(result: MethodChannel.Result) {
+        try {
+            val calendars = mutableListOf<Map<String, Any>>()
+            val projection = arrayOf(
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.NAME,
+                CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
+                CalendarContract.Calendars.OWNER_ACCOUNT,
+                CalendarContract.Calendars.CALENDAR_COLOR,
+                CalendarContract.Calendars.VISIBLE,
+                CalendarContract.Calendars.IS_PRIMARY
+            )
+            val selection = "${CalendarContract.Calendars.DELETED} = 0"
+
+            contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                selection,
+                null,
+                null
+            )?.use { cursor ->
+                val idIdx = cursor.getColumnIndex(CalendarContract.Calendars._ID)
+                val displayNameIdx = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                val nameIdx = cursor.getColumnIndex(CalendarContract.Calendars.NAME)
+                val accountIdx = cursor.getColumnIndex(CalendarContract.Calendars.ACCOUNT_NAME)
+                val ownerIdx = cursor.getColumnIndex(CalendarContract.Calendars.OWNER_ACCOUNT)
+                val colorIdx = cursor.getColumnIndex(CalendarContract.Calendars.CALENDAR_COLOR)
+                val visibleIdx = cursor.getColumnIndex(CalendarContract.Calendars.VISIBLE)
+
+                while (cursor.moveToNext()) {
+                    if (idIdx < 0) continue
+                    val id = cursor.getLong(idIdx)
+                    val displayName = if (displayNameIdx >= 0) {
+                        cursor.getString(displayNameIdx) ?: "Calendar"
+                    } else {
+                        "Calendar"
+                    }
+                    val calendarName = if (nameIdx >= 0) cursor.getString(nameIdx) ?: "" else ""
+                    val accountName = if (accountIdx >= 0) cursor.getString(accountIdx) ?: "" else ""
+                    val ownerAccount = if (ownerIdx >= 0) cursor.getString(ownerIdx) ?: "" else ""
+                    val color = if (colorIdx >= 0 && !cursor.isNull(colorIdx)) {
+                        cursor.getInt(colorIdx)
+                    } else {
+                        0
+                    }
+                    val isVisible = if (visibleIdx >= 0) cursor.getInt(visibleIdx) == 1 else true
+
+                    val ownerLower = ownerAccount.lowercase()
+                    val nameLower = calendarName.lowercase()
+                    val isClassroom =
+                        (ownerLower.contains("classroom") && ownerLower.endsWith("@group.calendar.google.com")) ||
+                        (nameLower.contains("classroom") && nameLower.endsWith("@group.calendar.google.com"))
+
+                    calendars.add(
+                        mapOf(
+                            "id" to id.toString(),
+                            "displayName" to displayName,
+                            "accountName" to accountName,
+                            "ownerAccount" to ownerAccount,
+                            "color" to color,
+                            "isClassroom" to isClassroom,
+                            "isVisible" to isVisible
+                        )
+                    )
+                }
+            }
+
+            calendars.sortWith(
+                compareByDescending<Map<String, Any>> { it["isClassroom"] as Boolean }
+                    .thenBy { (it["displayName"] as String).lowercase() }
+            )
+
+            result.success(
+                mapOf(
+                    "status" to "ok",
+                    "calendars" to calendars
+                )
+            )
+        } catch (_: SecurityException) {
+            result.success(
+                mapOf(
+                    "status" to "permission_denied",
+                    "calendars" to emptyList<Map<String, Any>>()
+                )
+            )
+        } catch (e: Exception) {
+            result.error("CALENDARS_READ_ERROR", e.message ?: "Failed to read calendars", null)
+        }
+    }
+
+    private fun handleGetCalendarEvents(call: MethodCall, result: MethodChannel.Result) {
+        val requestPermission = call.argument<Boolean>("requestPermission") ?: true
+        if (!hasReadCalendarPermission()) {
+            if (requestPermission) {
+                requestReadCalendarPermission(call, result)
+            } else {
+                result.success(
+                    mapOf(
+                        "status" to "permission_denied",
+                        "events" to emptyList<Map<String, Any>>()
+                    )
+                )
+            }
+            return
+        }
+        performGetCalendarEvents(call, result)
+    }
+
+    private fun performGetCalendarEvents(call: MethodCall, result: MethodChannel.Result) {
+        try {
+            val rawIds = call.argument<List<*>>("calendarIds") ?: emptyList<Any>()
+            val numericIds = rawIds.mapNotNull { it?.toString()?.toLongOrNull() }.distinct()
+            if (numericIds.isEmpty()) {
+                result.success(
+                    mapOf(
+                        "status" to "ok",
+                        "events" to emptyList<Map<String, Any>>()
+                    )
+                )
+                return
+            }
+
+            val now = System.currentTimeMillis()
+            val startMillis = call.argument<Number>("startMillis")?.toLong()
+                ?: (now - 7L * 24 * 60 * 60 * 1000)
+            val endMillis = call.argument<Number>("endMillis")?.toLong()
+                ?: (now + 180L * 24 * 60 * 60 * 1000)
+
+            val uriBuilder = CalendarContract.Instances.CONTENT_URI.buildUpon()
+            ContentUris.appendId(uriBuilder, startMillis)
+            ContentUris.appendId(uriBuilder, endMillis)
+
+            val projection = arrayOf(
+                CalendarContract.Instances.EVENT_ID,
+                CalendarContract.Instances.CALENDAR_ID,
+                CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.DESCRIPTION,
+                CalendarContract.Instances.BEGIN,
+                CalendarContract.Instances.END,
+                CalendarContract.Instances.ALL_DAY,
+                CalendarContract.Instances.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Instances.CALENDAR_COLOR,
+                CalendarContract.Instances.STATUS
+            )
+            val placeholders = numericIds.joinToString(",") { "?" }
+            val selection = "${CalendarContract.Instances.CALENDAR_ID} IN ($placeholders)"
+            val selectionArgs = numericIds.map { it.toString() }.toTypedArray()
+            val sortOrder = "${CalendarContract.Instances.BEGIN} ASC"
+
+            val events = mutableListOf<Map<String, Any>>()
+            contentResolver.query(
+                uriBuilder.build(),
+                projection,
+                selection,
+                selectionArgs,
+                sortOrder
+            )?.use { cursor ->
+                val eventIdIdx = cursor.getColumnIndex(CalendarContract.Instances.EVENT_ID)
+                val calIdIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_ID)
+                val titleIdx = cursor.getColumnIndex(CalendarContract.Instances.TITLE)
+                val descIdx = cursor.getColumnIndex(CalendarContract.Instances.DESCRIPTION)
+                val beginIdx = cursor.getColumnIndex(CalendarContract.Instances.BEGIN)
+                val endIdx = cursor.getColumnIndex(CalendarContract.Instances.END)
+                val allDayIdx = cursor.getColumnIndex(CalendarContract.Instances.ALL_DAY)
+                val calNameIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_DISPLAY_NAME)
+                val calColorIdx = cursor.getColumnIndex(CalendarContract.Instances.CALENDAR_COLOR)
+                val statusIdx = cursor.getColumnIndex(CalendarContract.Instances.STATUS)
+
+                while (cursor.moveToNext()) {
+                    val status = if (statusIdx >= 0 && !cursor.isNull(statusIdx)) {
+                        cursor.getInt(statusIdx)
+                    } else {
+                        CalendarContract.Events.STATUS_CONFIRMED
+                    }
+                    if (status == CalendarContract.Events.STATUS_CANCELED) continue
+
+                    val title = if (titleIdx >= 0) cursor.getString(titleIdx)?.trim() ?: "" else ""
+                    if (title.isBlank()) continue
+
+                    if (eventIdIdx < 0 || calIdIdx < 0 || beginIdx < 0) continue
+                    val eventId = cursor.getLong(eventIdIdx)
+                    val calendarId = cursor.getLong(calIdIdx)
+                    val description = if (descIdx >= 0) cursor.getString(descIdx) ?: "" else ""
+                    val beginMillis = cursor.getLong(beginIdx)
+                    val endEventMillis = if (endIdx >= 0 && !cursor.isNull(endIdx)) {
+                        cursor.getLong(endIdx)
+                    } else {
+                        beginMillis
+                    }
+                    val allDay = if (allDayIdx >= 0) cursor.getInt(allDayIdx) == 1 else false
+                    val calendarName = if (calNameIdx >= 0) {
+                        cursor.getString(calNameIdx) ?: "Calendar"
+                    } else {
+                        "Calendar"
+                    }
+                    val calendarColor = if (calColorIdx >= 0 && !cursor.isNull(calColorIdx)) {
+                        cursor.getInt(calColorIdx)
+                    } else {
+                        0
+                    }
+
+                    events.add(
+                        mapOf(
+                            "eventId" to eventId.toString(),
+                            "calendarId" to calendarId.toString(),
+                            "calendarName" to calendarName,
+                            "calendarColor" to calendarColor,
+                            "title" to title,
+                            "description" to description,
+                            "beginMillis" to beginMillis,
+                            "endMillis" to endEventMillis,
+                            "allDay" to allDay
+                        )
+                    )
+                }
+            }
+
+            result.success(
+                mapOf(
+                    "status" to "ok",
+                    "events" to events
+                )
+            )
+        } catch (_: SecurityException) {
+            result.success(
+                mapOf(
+                    "status" to "permission_denied",
+                    "events" to emptyList<Map<String, Any>>()
+                )
+            )
+        } catch (e: Exception) {
+            result.error("CALENDAR_EVENTS_ERROR", e.message ?: "Failed to read calendar events", null)
+        }
     }
 
     private fun handleUpsertEvent(call: MethodCall, result: MethodChannel.Result) {

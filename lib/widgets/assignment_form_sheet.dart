@@ -91,7 +91,7 @@ class _AssignmentFormSheetState extends State<_AssignmentFormSheet> {
     if (widget.existing != null) {
       _deadline = widget.existing!.deadline;
       _syncToCalendar =
-          !widget.isInAppCalendarOnly && widget.existing!.calendarEventId != null;
+          !widget.isInAppCalendarOnly && widget.existing!.hasAppSyncedCalendarEvent;
     } else {
       final base = widget.initialDate ?? DateTime.now().add(const Duration(days: 1));
       _deadline = DateTime(base.year, base.month, base.day, 23, 59);

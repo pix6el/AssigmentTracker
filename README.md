@@ -56,6 +56,10 @@ All assignments, subtasks, subject tags, and settings are stored privately on yo
   - **Default Android Calendar** — open your phone's default calendar app pre-filled with the deadline.
   - **Ask Every Time** — open Android's app chooser (Google Calendar, Samsung Calendar, Outlook, etc.).
 
+### Google Classroom Calendar Sync (Offline)
+- Import Google Classroom deadlines directly from your phone's synced Android Calendar in **Settings → Google Classroom Calendar Sync** — with **zero internet permission** and **no Google OAuth setup required**.
+- Automatically detects synced Classroom calendars, creates color-coded **Subject Tags** per class, prevents duplicate imports, and provides a 1-tap **Sync** refresh button in the Assignments/Calendar app bar.
+
 ### Customizable Android Home Screen Widget
 - Add a resizable live task widget directly from **Settings → Customize Home Widget → Add Widget to Home Screen** (or long-press your Home Screen → **Widgets** → **Assignment Tracker**).
 - Live preview with customizable:
@@ -92,8 +96,8 @@ lib/
 ├── data/
 │   └── database_helper.dart   # Local SQLite database & migrations
 ├── models/                    # Assignment, SubjectTag, AppSettings, WidgetConfig, NotificationSettings
-├── screens/                   # Assignments, Calendar, Subjects, Settings, Widget Customizer
-├── services/                  # Backup (JSON), Calendar, Home Widget, Local Notifications
+├── screens/                   # Assignments, Calendar, Classroom Sync, Subjects, Settings, Widget Customizer
+├── services/                  # Backup (JSON), Calendar, Classroom Sync, Home Widget, Local Notifications
 ├── theme/
 │   └── app_theme.dart         # Light/Dark themes & 7 accent palettes
 └── widgets/                   # Assignment cards, form sheet, tag editor dialog
@@ -149,7 +153,7 @@ This app declares **no internet permission** and never sends data off your devic
 | :--- | :--- |
 | `POST_NOTIFICATIONS` | Displays your scheduled offline deadline reminders. |
 | `RECEIVE_BOOT_COMPLETED` | Runs briefly after a phone restart solely to re-register deadline reminders. |
-| `READ_CALENDAR` / `WRITE_CALENDAR` | Supports optional external Android Calendar integration. |
+| `READ_CALENDAR` / `WRITE_CALENDAR` | Reads synced Google Classroom calendars for offline import and supports optional external Android Calendar integration. |
 
 ---
 

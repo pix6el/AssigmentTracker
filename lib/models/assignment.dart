@@ -57,6 +57,8 @@ class SubtaskItem {
 }
 
 class Assignment {
+  static const String externalCalendarPrefix = 'ext_cal:';
+
   final int? id;
   final String title;
   final String description;
@@ -93,6 +95,13 @@ class Assignment {
 
   double get subtaskProgress =>
       subtasks.isEmpty ? 0 : completedSubtasksCount / subtasks.length;
+
+  bool get isImportedFromCalendar =>
+      calendarEventId != null &&
+      calendarEventId!.startsWith(externalCalendarPrefix);
+
+  bool get hasAppSyncedCalendarEvent =>
+      calendarEventId != null && !isImportedFromCalendar;
 
   Assignment copyWith({
     int? id,

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models/app_settings.dart';
 import '../models/assignment.dart';
@@ -14,6 +15,7 @@ class SettingsScreen extends StatelessWidget {
   final ValueChanged<AppSettings> onSettingsChanged;
   final Future<void> Function()? onExportBackup;
   final Future<void> Function()? onImportBackup;
+  final VoidCallback? onOpenClassroomSync;
 
   const SettingsScreen({
     super.key,
@@ -23,7 +25,22 @@ class SettingsScreen extends StatelessWidget {
     required this.onSettingsChanged,
     this.onExportBackup,
     this.onImportBackup,
+    this.onOpenClassroomSync,
   });
+
+  String _classroomSyncSubtitle() {
+    final count = settings.classroomCalendarIds.length;
+    if (count == 0) {
+      return 'Import due dates offline from synced Classroom calendars';
+    }
+    final countLabel = '$count calendar${count == 1 ? '' : 's'} linked';
+    final lastSync = settings.classroomLastSyncMillis;
+    if (lastSync == null) return countLabel;
+    final formatted = DateFormat('MMM d, h:mm a').format(
+      DateTime.fromMillisecondsSinceEpoch(lastSync),
+    );
+    return '$countLabel • Synced $formatted';
+  }
 
   String _themeLabel(ThemeMode mode) {
     switch (mode) {
@@ -94,6 +111,12 @@ class SettingsScreen extends StatelessWidget {
             title: '8. Backup & Restore Your Data',
             description:
                 'Go to Settings → Backup & Restore to export all assignments, subtasks, subject tags, and settings to a JSON file. Use Restore from Backup when switching phones to merge or replace your data.',
+          ),
+          (
+            icon: Icons.school_outlined,
+            title: '9. Sync Google Classroom (Offline)',
+            description:
+                'Go to Settings → Google Classroom Calendar Sync to import assignment due dates directly from your phone\'s synced Classroom calendars — 100% offline with automatic subject tags and duplicate protection.',
           ),
         ];
 
@@ -269,6 +292,12 @@ class SettingsScreen extends StatelessWidget {
               icon: Icons.backup_outlined,
               text:
                   'JSON Backup & Restore for assignments, subtasks, and subject tags',
+            ),
+            const SizedBox(height: 8),
+            const _AboutFeatureRow(
+              icon: Icons.school_outlined,
+              text:
+                  'Offline Google Classroom Calendar sync via your phone\'s synced calendars',
             ),
           ],
         ),
@@ -516,6 +545,33 @@ class SettingsScreen extends StatelessWidget {
                 },
               ),
             ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Card(
+          margin: EdgeInsets.zero,
+          elevation: 0,
+          clipBehavior: Clip.antiAlias,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(20),
+            side: BorderSide(color: colorScheme.outlineVariant),
+          ),
+          child: ListTile(
+            leading: CircleAvatar(
+              backgroundColor: colorScheme.primaryContainer,
+              child: Icon(
+                Icons.school_outlined,
+                size: 20,
+                color: colorScheme.onPrimaryContainer,
+              ),
+            ),
+            title: const Text(
+              'Google Classroom Calendar Sync',
+              style: TextStyle(fontWeight: FontWeight.w600),
+            ),
+            subtitle: Text(_classroomSyncSubtitle()),
+            trailing: const Icon(Icons.chevron_right),
+            onTap: onOpenClassroomSync,
           ),
         ),
 

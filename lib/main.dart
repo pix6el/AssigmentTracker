@@ -9,10 +9,12 @@ import 'models/assignment.dart';
 import 'models/subject_tag.dart';
 import 'screens/assignments_screen.dart';
 import 'screens/calendar_screen.dart';
+import 'screens/classroom_sync_screen.dart';
 import 'screens/settings_screen.dart';
 import 'screens/tags_screen.dart';
 import 'services/backup_service.dart';
 import 'services/calendar_service.dart';
+import 'services/classroom_calendar_service.dart';
 import 'services/home_widget_service.dart';
 import 'services/notification_service.dart';
 import 'theme/app_theme.dart';
@@ -91,6 +93,7 @@ class _HomeShellState extends State<HomeShell> {
 
   int _currentIndex = 0;
   bool _isLoading = true;
+  bool _isSyncingClassroom = false;
   List<SubjectTag> _tags = [];
   List<Assignment> _assignments = [];
   DateTime? _calendarFocusDate;
@@ -293,7 +296,7 @@ class _HomeShellState extends State<HomeShell> {
           syncResult.message ?? 'Assignment updated',
         );
       }
-    } else if (existing.calendarEventId != null) {
+    } else if (existing.hasAppSyncedCalendarEvent) {
       // User turned off calendar sync for this assignment
       await _calendar.deleteDeadlineEvent(existing.calendarEventId);
       updated = updated.copyWith(clearCalendarEventId: true);
@@ -332,7 +335,7 @@ class _HomeShellState extends State<HomeShell> {
 
   Future<void> _handleQuickDeleteAssignment(Assignment assignment) async {
     if (assignment.id == null) return;
-    if (assignment.calendarEventId != null) {
+    if (assignment.hasAppSyncedCalendarEvent) {
       await _calendar.deleteDeadlineEvent(assignment.calendarEventId);
     }
     await _db.deleteAssignment(assignment.id!);
@@ -362,7 +365,7 @@ class _HomeShellState extends State<HomeShell> {
       builder: (context) => AlertDialog(
         title: const Text('Delete Assignment?'),
         content: Text(
-          assignment.calendarEventId != null
+          assignment.hasAppSyncedCalendarEvent
               ? 'Delete "${assignment.title}"? Its synced Calendar event will also be removed.'
               : 'Delete "${assignment.title}"?',
         ),
@@ -384,7 +387,7 @@ class _HomeShellState extends State<HomeShell> {
     );
 
     if (confirmed != true || assignment.id == null) return;
-    if (assignment.calendarEventId != null) {
+    if (assignment.hasAppSyncedCalendarEvent) {
       await _calendar.deleteDeadlineEvent(assignment.calendarEventId);
     }
     await _db.deleteAssignment(assignment.id!);
@@ -586,6 +589,69 @@ class _HomeShellState extends State<HomeShell> {
     );
   }
 
+  Future<ClassroomImportSummary> _handleImportCalendarEvents(
+    List<DeviceCalendarEvent> events,
+  ) async {
+    final summary = await _db.importCalendarEvents(events);
+    await _loadData();
+    return summary;
+  }
+
+  Future<void> _handleOpenClassroomSync() async {
+    await Navigator.of(context).push(
+      MaterialPageRoute<void>(
+        builder: (_) => ClassroomSyncScreen(
+          settings: widget.settings,
+          onSettingsChanged: widget.onSettingsChanged,
+          onImportEvents: _handleImportCalendarEvents,
+        ),
+      ),
+    );
+  }
+
+  Future<void> _handleQuickClassroomSync() async {
+    if (_isSyncingClassroom) return;
+    if (widget.settings.classroomCalendarIds.isEmpty) {
+      await _handleOpenClassroomSync();
+      return;
+    }
+
+    setState(() => _isSyncingClassroom = true);
+    final result = await ClassroomCalendarService.instance.getEventsForCalendars(
+      calendarIds: widget.settings.classroomCalendarIds,
+      pastDays: widget.settings.classroomSyncPastDays,
+      requestPermission: true,
+    );
+    if (!mounted) return;
+
+    if (result.status != CalendarFetchStatus.ok) {
+      setState(() => _isSyncingClassroom = false);
+      _showSnack(result.errorMessage ?? 'Could not sync Classroom calendar.');
+      return;
+    }
+
+    final summary = await _handleImportCalendarEvents(result.events);
+    if (!mounted) return;
+
+    widget.onSettingsChanged(
+      widget.settings.copyWith(
+        classroomLastSyncMillis: DateTime.now().millisecondsSinceEpoch,
+      ),
+    );
+    setState(() => _isSyncingClassroom = false);
+
+    if (summary.importedCount == 0) {
+      _showSnack('Classroom sync up to date — no new assignments.');
+    } else {
+      final tagsNote = summary.tagsAdded > 0
+          ? ', ${summary.tagsAdded} subject${summary.tagsAdded == 1 ? '' : 's'} added'
+          : '';
+      _showSnack(
+        'Synced ${summary.importedCount} new assignment${summary.importedCount == 1 ? '' : 's'}$tagsNote',
+      );
+    }
+  }
+
   Future<void> _handleSyncToCalendar(Assignment assignment) async {
     if (widget.settings.isInAppCalendarOnly) {
       setState(() {
@@ -663,6 +729,19 @@ class _HomeShellState extends State<HomeShell> {
           ],
         ),
         actions: [
+          if ((_currentIndex == 0 || _currentIndex == 1) &&
+              widget.settings.classroomCalendarIds.isNotEmpty)
+            IconButton(
+              tooltip: 'Sync Google Classroom Calendar',
+              onPressed: _isSyncingClassroom ? null : _handleQuickClassroomSync,
+              icon: _isSyncingClassroom
+                  ? const SizedBox(
+                      width: 18,
+                      height: 18,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const Icon(Icons.sync_rounded),
+            ),
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: Tooltip(
@@ -741,6 +820,7 @@ class _HomeShellState extends State<HomeShell> {
                   onSettingsChanged: widget.onSettingsChanged,
                   onExportBackup: _handleExportBackup,
                   onImportBackup: _handleImportBackup,
+                  onOpenClassroomSync: _handleOpenClassroomSync,
                 ),
               ],
             ),

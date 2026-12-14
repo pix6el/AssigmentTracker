@@ -7,9 +7,11 @@ import 'package:assignment_tracker/models/notification_settings.dart';
 import 'package:assignment_tracker/models/subject_tag.dart';
 import 'package:assignment_tracker/models/widget_config.dart';
 import 'package:assignment_tracker/screens/assignments_screen.dart';
+import 'package:assignment_tracker/screens/classroom_sync_screen.dart';
 import 'package:assignment_tracker/screens/settings_screen.dart';
 import 'package:assignment_tracker/screens/widget_customizer_screen.dart';
 import 'package:assignment_tracker/services/backup_service.dart';
+import 'package:assignment_tracker/services/classroom_calendar_service.dart';
 import 'package:assignment_tracker/services/home_widget_service.dart';
 import 'package:assignment_tracker/services/notification_service.dart';
 
@@ -581,5 +583,253 @@ void main() {
     await tester.tap(find.text('Restore from Backup'));
     await tester.pumpAndSettle();
     expect(imported, isTrue);
+  });
+
+  test('Assignment distinguishes imported calendar events from app-synced events', () {
+    final now = DateTime.now();
+    final imported = Assignment(
+      title: 'Homework 1',
+      deadline: now,
+      calendarEventId: 'ext_cal:5:101',
+      createdAt: now,
+    );
+    final appSynced = Assignment(
+      title: 'Homework 2',
+      deadline: now,
+      calendarEventId: '42',
+      createdAt: now,
+    );
+    final localOnly = Assignment(
+      title: 'Homework 3',
+      deadline: now,
+      createdAt: now,
+    );
+
+    expect(imported.isImportedFromCalendar, isTrue);
+    expect(imported.hasAppSyncedCalendarEvent, isFalse);
+    expect(appSynced.isImportedFromCalendar, isFalse);
+    expect(appSynced.hasAppSyncedCalendarEvent, isTrue);
+    expect(localOnly.isImportedFromCalendar, isFalse);
+    expect(localOnly.hasAppSyncedCalendarEvent, isFalse);
+  });
+
+  test('AppSettings round-trips classroom sync preferences', () {
+    const settings = AppSettings(
+      classroomCalendarIds: ['12', '34'],
+      classroomSyncPastDays: 30,
+      classroomLastSyncMillis: 1700000000000,
+    );
+
+    final restored = AppSettings.fromKeyValues(settings.toKeyValues());
+    expect(restored.classroomCalendarIds, ['12', '34']);
+    expect(restored.classroomSyncPastDays, 30);
+    expect(restored.classroomLastSyncMillis, 1700000000000);
+
+    final cleared = settings.copyWith(clearClassroomLastSync: true);
+    expect(cleared.classroomLastSyncMillis, isNull);
+  });
+
+  test('ClassroomCalendarService helpers clean titles, resolve deadlines, normalize colors, and build source keys', () {
+    expect(
+      ClassroomCalendarService.cleanEventTitle('Assignment: Algebra Worksheet'),
+      'Algebra Worksheet',
+    );
+    expect(
+      ClassroomCalendarService.cleanEventTitle('assignment - Lab Report'),
+      'Lab Report',
+    );
+    expect(
+      ClassroomCalendarService.cleanEventTitle('Assignment:   '),
+      'Assignment:',
+    );
+
+    final utcMidnight = DateTime.utc(2026, 12, 20, 0, 0, 0);
+    final allDayResolved = ClassroomCalendarService.resolveEventDeadline(
+      utcMidnight.millisecondsSinceEpoch,
+      true,
+    );
+    expect(allDayResolved, DateTime(2026, 12, 20, 23, 59));
+
+    final timedMillis = DateTime(2026, 12, 20, 14, 30).millisecondsSinceEpoch;
+    expect(
+      ClassroomCalendarService.resolveEventDeadline(timedMillis, false)
+          .millisecondsSinceEpoch,
+      timedMillis,
+    );
+
+    expect(
+      ClassroomCalendarService.normalizeColor(0x001E88E5, 'Math'),
+      0xFF1E88E5,
+    );
+    final fallbackA = ClassroomCalendarService.normalizeColor(0, 'Biology');
+    final fallbackB = ClassroomCalendarService.normalizeColor(null, ' biology ');
+    expect(fallbackA, fallbackB);
+    expect(kTagColorPalette.contains(fallbackA), isTrue);
+
+    final events = [
+      DeviceCalendarEvent(
+        eventId: '10',
+        calendarId: '1',
+        calendarName: 'Math',
+        calendarColorValue: 0xFF3F51B5,
+        title: 'Quiz 1',
+        description: '',
+        beginMillis: timedMillis,
+        endMillis: timedMillis,
+        allDay: false,
+      ),
+      DeviceCalendarEvent(
+        eventId: '20',
+        calendarId: '1',
+        calendarName: 'Math',
+        calendarColorValue: 0xFF3F51B5,
+        title: 'Weekly Reading',
+        description: '',
+        beginMillis: 1000,
+        endMillis: 2000,
+        allDay: false,
+      ),
+      DeviceCalendarEvent(
+        eventId: '20',
+        calendarId: '1',
+        calendarName: 'Math',
+        calendarColorValue: 0xFF3F51B5,
+        title: 'Weekly Reading',
+        description: '',
+        beginMillis: 3000,
+        endMillis: 4000,
+        allDay: false,
+      ),
+    ];
+    final keys = ClassroomCalendarService.buildSourceKeys(events);
+    expect(keys, [
+      'ext_cal:1:10',
+      'ext_cal:1:20:1000',
+      'ext_cal:1:20:3000',
+    ]);
+  });
+
+  testWidgets('SettingsScreen renders Google Classroom Calendar Sync and triggers callback', (
+    tester,
+  ) async {
+    var opened = false;
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: SettingsScreen(
+            settings: const AppSettings(),
+            onSettingsChanged: (_) {},
+            onOpenClassroomSync: () => opened = true,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('Google Classroom Calendar Sync'),
+      200,
+    );
+    await tester.ensureVisible(find.text('Google Classroom Calendar Sync'));
+    await tester.pumpAndSettle();
+
+    expect(find.text('Google Classroom Calendar Sync'), findsOneWidget);
+    await tester.tap(find.text('Google Classroom Calendar Sync'));
+    await tester.pumpAndSettle();
+    expect(opened, isTrue);
+  });
+
+  testWidgets('ClassroomSyncScreen auto-selects Classroom calendars and syncs events', (
+    tester,
+  ) async {
+    var currentSettings = const AppSettings();
+    List<String>? syncedCalendarIds;
+    int? syncedPastDays;
+
+    const classroomCal = DeviceCalendar(
+      id: '101',
+      displayName: 'CS 101',
+      accountName: 'student@gmail.com',
+      ownerAccount: 'classroom_123@group.calendar.google.com',
+      colorValue: 0xFF3F51B5,
+      isClassroom: true,
+      isVisible: true,
+    );
+    const otherCal = DeviceCalendar(
+      id: '202',
+      displayName: 'Personal',
+      accountName: 'student@gmail.com',
+      ownerAccount: 'student@gmail.com',
+      colorValue: 0xFF00897B,
+      isClassroom: false,
+      isVisible: true,
+    );
+
+    await tester.pumpWidget(
+      MaterialApp(
+        home: ClassroomSyncScreen(
+          settings: currentSettings,
+          onSettingsChanged: (next) => currentSettings = next,
+          loadCalendars: ({bool requestPermission = true}) async =>
+              const DeviceCalendarsResult(
+            status: CalendarFetchStatus.ok,
+            calendars: [classroomCal, otherCal],
+          ),
+          loadEvents: ({
+            required List<String> calendarIds,
+            int pastDays = 7,
+            bool requestPermission = true,
+          }) async {
+            syncedCalendarIds = calendarIds;
+            syncedPastDays = pastDays;
+            return DeviceEventsResult(
+              status: CalendarFetchStatus.ok,
+              events: [
+                DeviceCalendarEvent(
+                  eventId: '501',
+                  calendarId: '101',
+                  calendarName: 'CS 101',
+                  calendarColorValue: 0xFF3F51B5,
+                  title: 'Assignment: Binary Trees Lab',
+                  description: 'Submit repo link',
+                  beginMillis: DateTime(2026, 12, 22, 23, 59)
+                      .millisecondsSinceEpoch,
+                  endMillis: DateTime(2026, 12, 22, 23, 59)
+                      .millisecondsSinceEpoch,
+                  allDay: false,
+                ),
+              ],
+            );
+          },
+          onImportEvents: (events) async => const ClassroomImportSummary(
+            importedCount: 1,
+            skippedCount: 0,
+            tagsAdded: 1,
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.text('CS 101'), findsOneWidget);
+    expect(find.text('Other Device Calendars (1)'), findsOneWidget);
+    expect(find.text('Sync Selected Calendars (1)'), findsOneWidget);
+
+    await tester.scrollUntilVisible(
+      find.text('Sync Selected Calendars (1)'),
+      200,
+    );
+    await tester.tap(find.text('Sync Selected Calendars (1)'));
+    await tester.pumpAndSettle();
+
+    expect(syncedCalendarIds, ['101']);
+    expect(syncedPastDays, 7);
+    expect(currentSettings.classroomCalendarIds, ['101']);
+    expect(currentSettings.classroomLastSyncMillis, isNotNull);
+    expect(
+      find.text('Imported 1 assignment, 1 subject added'),
+      findsOneWidget,
+    );
   });
 }

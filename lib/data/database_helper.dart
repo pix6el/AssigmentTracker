@@ -5,6 +5,7 @@ import '../models/app_settings.dart';
 import '../models/assignment.dart';
 import '../models/subject_tag.dart';
 import '../services/backup_service.dart';
+import '../services/classroom_calendar_service.dart';
 
 class DatabaseHelper {
   DatabaseHelper._();
@@ -322,6 +323,116 @@ class DatabaseHelper {
         assignmentsImported: assignmentsImported,
         duplicatesSkipped: duplicatesSkipped,
         settingsRestored: settingsRestored,
+      );
+    });
+  }
+
+  // ---- Classroom Calendar Import ----
+
+  Future<ClassroomImportSummary> importCalendarEvents(
+    List<DeviceCalendarEvent> events,
+  ) async {
+    if (events.isEmpty) {
+      return const ClassroomImportSummary(
+        importedCount: 0,
+        skippedCount: 0,
+        tagsAdded: 0,
+      );
+    }
+
+    final db = await database;
+    return db.transaction((txn) async {
+      final existingTagRows = await txn.query('subject_tags');
+      final localTagIdByLowerName = <String, int>{};
+      for (final row in existingTagRows) {
+        final id = row['id'] as int?;
+        final name = (row['name'] as String?)?.trim().toLowerCase();
+        if (id != null && name != null && name.isNotEmpty) {
+          localTagIdByLowerName[name] = id;
+        }
+      }
+
+      final existingAssignmentRows = await txn.query(
+        'assignments',
+        columns: ['calendar_event_id', 'title', 'deadline_millis'],
+      );
+      final existingSourceKeys = <String>{};
+      final existingTitleDeadlines = <String>{};
+      for (final row in existingAssignmentRows) {
+        final calEventId = row['calendar_event_id'] as String?;
+        if (calEventId != null && calEventId.isNotEmpty) {
+          existingSourceKeys.add(calEventId);
+        }
+        final title = (row['title'] as String?)?.trim().toLowerCase() ?? '';
+        final deadlineMillis = row['deadline_millis'] as int? ?? 0;
+        if (title.isNotEmpty) {
+          existingTitleDeadlines.add('$title|$deadlineMillis');
+        }
+      }
+
+      final sourceKeys = ClassroomCalendarService.buildSourceKeys(events);
+      final nowMillis = DateTime.now().millisecondsSinceEpoch;
+      var importedCount = 0;
+      var skippedCount = 0;
+      var tagsAdded = 0;
+
+      for (var i = 0; i < events.length; i++) {
+        final event = events[i];
+        final title = event.cleanedTitle;
+        if (title.isEmpty) continue;
+
+        final deadline = event.resolvedDeadline;
+        final deadlineMillis = deadline.millisecondsSinceEpoch;
+        final sourceKey = sourceKeys[i];
+        final titleKey = '${title.toLowerCase()}|$deadlineMillis';
+
+        if (existingSourceKeys.contains(sourceKey) ||
+            existingTitleDeadlines.contains(titleKey)) {
+          skippedCount++;
+          continue;
+        }
+
+        int? resolvedSubjectId;
+        final tagName = event.calendarName.trim();
+        if (tagName.isNotEmpty) {
+          final lowerTagName = tagName.toLowerCase();
+          if (localTagIdByLowerName.containsKey(lowerTagName)) {
+            resolvedSubjectId = localTagIdByLowerName[lowerTagName];
+          } else {
+            final newTagId = await txn.insert('subject_tags', {
+              'name': tagName,
+              'color_value': ClassroomCalendarService.normalizeColor(
+                event.calendarColorValue,
+                tagName,
+              ),
+            });
+            localTagIdByLowerName[lowerTagName] = newTagId;
+            resolvedSubjectId = newTagId;
+            tagsAdded++;
+          }
+        }
+
+        await txn.insert('assignments', {
+          'title': title,
+          'description': event.description.trim(),
+          'deadline_millis': deadlineMillis,
+          'subject_id': resolvedSubjectId,
+          'is_completed': 0,
+          'calendar_event_id': sourceKey,
+          'created_at_millis': nowMillis,
+          'priority': AssignmentPriority.medium.dbValue,
+          'subtasks_json': '[]',
+        });
+
+        existingSourceKeys.add(sourceKey);
+        existingTitleDeadlines.add(titleKey);
+        importedCount++;
+      }
+
+      return ClassroomImportSummary(
+        importedCount: importedCount,
+        skippedCount: skippedCount,
+        tagsAdded: tagsAdded,
       );
     });
   }

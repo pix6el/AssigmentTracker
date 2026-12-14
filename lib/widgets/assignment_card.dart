@@ -180,7 +180,7 @@ class _AssignmentCardState extends State<AssignmentCard> {
                                   Text(
                                     widget.isInAppCalendarOnly
                                         ? 'View in In-App Calendar'
-                                        : (assignment.calendarEventId != null
+                                        : (assignment.hasAppSyncedCalendarEvent
                                             ? 'Update in Calendar'
                                             : 'Add to Calendar App'),
                                   ),
