@@ -16,6 +16,9 @@
     </a>
     <img src="https://img.shields.io/badge/Flutter-Android%20%2B%20Web-02569B?style=for-the-badge&logo=flutter&logoColor=white" alt="Flutter Android + Web" />
     <img src="https://img.shields.io/badge/Offline--First-Supabase%20Sync-2E7D32?style=for-the-badge" alt="Offline-First + Supabase Sync" />
+    <a href="LICENSE">
+      <img src="https://img.shields.io/badge/License-MIT-blue?style=for-the-badge" alt="MIT License" />
+    </a>
   </p>
 </div>
 
@@ -253,3 +256,9 @@ The app works completely offline by default; network access is only used if you 
 flutter analyze
 flutter test
 ```
+
+---
+
+## License
+
+This project is open source under the **MIT License** — see [LICENSE](LICENSE) for details.
